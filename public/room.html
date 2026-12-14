@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="limb-rum" />
+    <title>Watch room · limb-rum</title>
+    <!-- Tab icon: the host page's (public/index.html, assets/logo/favicon.svg). The inline .mark copies are
+         assets/logo/mark.svg, coloured by room.css (test/brand.test.ts). -->
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2315181d'/%3E%3Cg fill='%23ffbc00'%3E%3Cpath d='M2 4h10v4H6v4H2zM30 4H20v4h6v4h4zM2 28h10v-4H6v-4H2zM30 28H20v-4h6v-4h4z'/%3E%3C/g%3E%3Cg fill='%23d8dbe0'%3E%3Cpath d='M12 10v12l10-6z'/%3E%3C/g%3E%3C/svg%3E" />
+    <link rel=" icon" type="image/png" sizes="192x192" href="/w/_pwa/icon-192.png" />
+    <!-- PWA links point at the app's canonical URLs (src/pwa.ts), one manifest per surface. The leading space in
+         rel keeps Bun's bundler off them (it only rewrites an exact rel and cannot resolve /w/...); browsers read
+         rel as a token list, so " manifest" is "manifest" (test/pwa.test.ts bundles this page to check both). -->
+    <link rel=" manifest" href="/w/manifest.webmanifest" />
+    <link rel=" apple-touch-icon" sizes="180x180" href="/w/_pwa/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./room.css" />
+  </head>
+  <body class="lobby">
+    <main class="stage" id="stage">
+      <!-- biome-ignore lint/a11y/useMediaCaption: subtitle tracks are attached from the audio and subtitles menu, from the film's own text tracks -->
+      <video id="video" playsinline preload="auto" aria-label="The film"></video>
+      <div class="spinner" id="spinner" hidden><span class="sr">Catching up with the room</span></div>
+    </main>
+
+    <header class="band top" id="top">
+      <div class="brand"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><g class="mark-frame"><path d="M2 4h10v4H6v4H2zM30 4H20v4h6v4h4zM2 28h10v-4H6v-4H2zM30 28H20v-4h6v-4h4z"/></g><g class="mark-play"><path d="M12 10v12l10-6z"/></g></svg><span class="film" id="bandTitle"></span></div>
+      <ul class="avatars" id="avatars" aria-label="In the room"></ul>
+    </header>
+
+    <div class="signals">
+      <p class="reconnecting" id="reconnecting" role="status" hidden>Connection lost. Reconnecting…</p>
+      <p class="caption" id="caption" aria-live="polite"></p>
+      <p class="catching" id="catching" aria-live="polite"></p>
+    </div>
+
+    <p class="note" id="note" hidden></p>
+    <button type="button" class="rotate" id="rotateBtn" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2" /><path d="M7.5 3.8a9 9 0 0 1 9 0M14.5 2l2 1.8-2 1.8" /></svg>
+      <span>Watch in landscape</span>
+    </button>
+    <pre class="diag" id="diag" hidden></pre>
+
+    <div class="band bottom" id="controls">
+      <input id="seek" class="seek" type="range" min="0" max="0" step="1" value="0" aria-label="Position in the film" />
+      <div class="row">
+        <button type="button" id="playBtn" class="icon" aria-label="Play" title="Play (Space)">
+          <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5A.8.8 0 0 0 8 5.2z" /></svg>
+          <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect class="fill" x="6" y="4.5" width="4" height="15" rx="1" /><rect class="fill" x="14" y="4.5" width="4" height="15" rx="1" /></svg>
+        </button>
+        <button type="button" id="back10" class="icon" aria-label="Back 10 seconds" title="Back 10 seconds (←)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9" /><path d="M4 3.5V8h4.5" /><text x="12.5" y="15.4" text-anchor="middle">10</text></svg>
+        </button>
+        <button type="button" id="fwd10" class="icon" aria-label="Forward 10 seconds" title="Forward 10 seconds (→)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20 3.5V8h-4.5" /><text x="11.5" y="15.4" text-anchor="middle">10</text></svg>
+        </button>
+        <span class="mark-wrap">
+          <button type="button" id="markBtn" class="icon" aria-label="Mark this" title="You can mark once your stream has caught up" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4.5M6 5h11l-2.5 4 2.5 4H6" /></svg>
+          </button>
+          <!-- A mark's confirmation: plain text floating directly over the flag icon, read out by the live region. -->
+          <p class="marked-text" id="markedChip" aria-hidden="true"></p>
+          <p class="sr" id="markedSay" aria-live="polite"></p>
+        </span>
+        <button type="button" id="songBtn" class="icon" aria-label="What's this song?" title="You can look up a song once your stream has caught up" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5.5l10-2v12" /><circle class="fill" cx="6.5" cy="17.5" r="2.5" /><circle class="fill" cx="16.5" cy="15.5" r="2.5" /></svg>
+        </button>
+        <p class="time" id="time"><span id="now">00:00:00</span><span class="total"> / <span id="total">00:00:00</span></span></p>
+        <div class="volume">
+          <button type="button" id="muteBtn" class="icon" aria-label="Mute" aria-pressed="false" title="Mute (M)">
+            <svg class="i-sound" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6" /><path d="M18 6.5a7.5 7.5 0 0 1 0 11" /></svg>
+            <svg class="i-muted" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M16 9.5l5 5M21 9.5l-5 5" /></svg>
+          </button>
+          <input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume" />
+        </div>
+        <div class="row-mid">
+          <section class="song-bar" id="songBar" aria-label="Song lookup" aria-live="polite" hidden></section>
+          <!-- The ±10 s presses adding up (+30s): the seek bar and its time say the same to a screen reader. -->
+          <p class="marked-chip jump-chip" id="jumpChip" aria-hidden="true"></p>
+        </div>
+        <button type="button" id="menuBtn" class="icon" aria-label="Audio and subtitles" aria-expanded="false" aria-controls="menu" title="Audio and subtitles">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2" /><path d="M7 14.5h4M14 14.5h3M7 11h2M12 11h5" /></svg>
+        </button>
+        <button type="button" id="fsBtn" class="icon" aria-label="Full screen" aria-pressed="false" title="Full screen (F)">
+          <svg class="i-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
+          <svg class="i-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" /></svg>
+        </button>
+        <button type="button" id="helpBtn" class="icon key" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
+      </div>
+    </div>
+
+    <div class="menu" id="menu" role="dialog" aria-label="Audio and subtitles" hidden>
+      <fieldset id="qualityBox" hidden>
+        <legend>Quality</legend>
+        <div class="choices" id="qualityList"></div>
+        <p class="menu-hint">Just for you. A lower quality plays smoothly on a slow connection.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Audio</legend>
+        <div class="choices" id="audioList"></div>
+        <label class="choice"><input type="checkbox" id="ownAudio" /><span>Just for me</span></label>
+        <p class="menu-hint" id="audioHint">Your pick changes the audio for everyone who hasn't picked their own.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Subtitles</legend>
+        <div class="choices" id="subList"></div>
+      </fieldset>
+    </div>
+
+    <section class="join" id="join" aria-labelledby="title">
+      <div class="card">
+        <h1 id="title">Watch room</h1>
+        <p class="year" id="year"></p>
+        <p class="status" id="joinStatus">Connecting…</p>
+        <p class="who" id="joinWho"></p>
+        <button type="button" id="joinBtn" class="primary" disabled>Join</button>
+        <p class="hint">The film plays in sync with everyone here. Anyone can pause or jump.</p>
+      </div>
+    </section>
+
+    <div class="modal" id="help" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle" tabindex="-1">
+        <h2 id="helpTitle">Keyboard</h2>
+        <table>
+          <tr><td><kbd>Space</kbd></td><td>Play / pause, for everyone</td></tr>
+          <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Back / forward 10 seconds, for everyone</td></tr>
+          <tr><td><kbd>B</kbd></td><td>Mark this moment, to cut a clip from later</td></tr>
+          <tr><td><kbd>S</kbd></td><td>What's this song?</td></tr>
+          <tr><td><kbd>M</kbd></td><td>Mute</td></tr>
+          <tr><td><kbd>F</kbd></td><td>Full screen</td></tr>
+          <tr><td><kbd>?</kbd></td><td>This help</td></tr>
+          <tr><td><kbd>Shift</kbd> + <kbd>D</kbd></td><td>Playback diagnostics (stream, buffer, sync)</td></tr>
+        </table>
+        <p class="dim">On a phone: tap to show the controls, double-tap the left or right side to jump 10 seconds.</p>
+        <button type="button" id="helpClose" class="ghost">Close</button>
+      </div>
+    </div>
+
+    <div class="ended" id="ended" hidden>
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><g class="mark-frame"><path d="M2 4h10v4H6v4H2zM30 4H20v4h6v4h4zM2 28h10v-4H6v-4H2zM30 28H20v-4h6v-4h4z"/></g><g class="mark-play"><path d="M12 10v12l10-6z"/></g></svg>
+      <h1>This room has ended</h1>
+    </div>
+
+    <script type="module" src="./room-main.ts"></script>
+  </body>
+</html>

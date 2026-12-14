@@ -1,0 +1,31 @@
+{
+  "name": "limb-rum",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun src/server.ts",
+    "dev": "bun --hot src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check --error-on-warnings .",
+    "format": "biome check --write .",
+    "test": "bun test --timeout 60000",
+    "verify": "bun scripts/verify.ts",
+    "verify:fast": "bun scripts/verify.ts --fast",
+    "verify:full": "bun scripts/verify.ts --full",
+    "check": "bun scripts/verify.ts",
+    "review:pre-prod": "bun scripts/review-pre-prod.ts",
+    "demo:build": "bun demo/build.ts"
+  },
+  "dependencies": {
+    "hls.js": "1.7.4"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "@happy-dom/global-registrator": "21.0.4",
+    "@types/bun": "1.4.4",
+    "typescript": "5.9.3",
+    "sql.js": "1.16.0",
+    "@types/sql.js": "1.16.0"
+  }
+}

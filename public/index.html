@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-WQKoSdbw7cldX+As6wUW/IlbHYLk3PFi9CD6siK4YV4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.discordapp.com https://media.discordapp.net https://*.mzstatic.com https://*.shazam.com; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'" />
+    <meta name="theme-color" content="#0d0d0c" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="limb-rum" />
+    <title>limb-rum</title>
+    <!-- Tab icon: assets/logo/favicon.svg (keep src/brand.ts in sync). -->
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2315181d'/%3E%3Cg fill='%23ffbc00'%3E%3Cpath d='M2 4h10v4H6v4H2zM30 4H20v4h6v4h4zM2 28h10v-4H6v-4H2zM30 28H20v-4h6v-4h4z'/%3E%3C/g%3E%3Cg fill='%23d8dbe0'%3E%3Cpath d='M12 10v12l10-6z'/%3E%3C/g%3E%3C/svg%3E" />
+    <link rel=" icon" type="image/png" sizes="192x192" href="/api/pwa/icon-192.png" />
+    <!-- PWA links point at the app's canonical URLs (src/pwa.ts), one manifest per surface. The leading space in
+         rel keeps Bun's bundler off them (it only rewrites an exact rel and cannot resolve /api/...); browsers read
+         rel as a token list, so " manifest" is "manifest" (test/pwa.test.ts bundles this page to check both).
+         use-credentials: the manifest fetch must carry Pangolin's cookie. -->
+    <link rel=" manifest" href="/api/manifest.webmanifest" crossorigin="use-credentials" />
+    <link rel=" apple-touch-icon" sizes="180x180" href="/api/pwa/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./host.css" />
+    <!-- Rose before the first paint, so a light page never flashes dark (theme.ts keeps it in step afterwards). -->
+    <script>
+      try {
+        if (localStorage.getItem("theme") === "rose") {
+          document.documentElement.dataset.theme = "rose";
+          document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#f5f0e8");
+        }
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand"><span class="name">limb<span class="dash">-</span>rum</span></div>
+      <span class="lib-count" id="libCount"></span>
+      <button type="button" id="rescanBtn" class="ghost small" title="Scan the movie folder for new files">Rescan</button>
+      <button type="button" id="themeBtn" class="ghost" aria-pressed="false">Rose</button>
+    </header>
+
+    <main class="shell">
+      <p class="notice" id="statusNote" role="alert" hidden>
+        Watch rooms are disabled: set <code>ROOM_TICKET_SECRET</code> in the environment and restart limb-rum.
+      </p>
+
+      <section class="card" aria-labelledby="startTitle">
+        <h1 id="startTitle">Start a watch party</h1>
+        <p class="lead">Everyone plays the original file in sync. Friends join through an invite link with their Discord login.</p>
+        <div class="picker">
+          <div class="search" id="search">
+            <input
+              id="q"
+              type="search"
+              placeholder="Search movies…  (Ctrl+K)"
+              autocomplete="off"
+              spellcheck="false"
+              role="combobox"
+              aria-label="Search movies"
+              aria-autocomplete="list"
+              aria-controls="results"
+              aria-expanded="false"
+            />
+            <div id="results" class="results" role="listbox" aria-label="Movies" hidden></div>
+          </div>
+          <button type="button" id="startBtn" class="primary" disabled>Start room</button>
+        </div>
+        <p class="picked" id="picked" hidden></p>
+      </section>
+
+      <section class="rooms-section" aria-labelledby="roomsTitle">
+        <h2 id="roomsTitle">Open rooms</h2>
+        <p class="empty-rooms" id="emptyRooms">No watch rooms open right now. Pick a film above to start one.</p>
+        <ul class="room-list" id="roomList"></ul>
+      </section>
+    </main>
+
+    <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+    <script type="module" src="./host-main.ts"></script>
+  </body>
+</html>

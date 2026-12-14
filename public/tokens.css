@@ -1,0 +1,124 @@
+/* Design tokens shared by the host page (host.css) and the watch room (room.css). Colours and fonts come from here only.
+   Two themes, the same as effectbot's site (Limblight): Nuit (dark, the default) and Rose (light), picked by
+   <html data-theme> (theme.ts). The watch room is always Nuit: the film is the page. */
+
+/* Effectbot's type, served from the app (Latin subsets, OFL: fonts/OFL-Geist.txt covers Geist and Geist Mono,
+   fonts/OFL-InstrumentSerif.txt). Variable fonts: one file for every weight. */
+@font-face {
+  font-family: "Geist";
+  src: url("./fonts/geist-latin-wght.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("./fonts/geist-mono-latin-wght.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("./fonts/instrument-serif-latin-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("./fonts/instrument-serif-latin-400-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+/* Nuit */
+:root {
+  color-scheme: dark;
+  --bg: #0d0d0c;
+  --panel: #151513;
+  --panel-2: #1d1d1a;
+  --line: #2a2925;
+  /* Edge of a control (input, select, outlined button): 3:1 against every panel (WCAG 1.4.11). --line is for dividers. */
+  --edge: #6e6b62;
+  --row-hover: #262622;
+  /* Logo yellow. Brand only: selection and primary actions keep --accent. */
+  --brand: #ffbc00;
+  --text: #efebe3;
+  /* Secondary text: 4.5:1 against every panel. */
+  --dim: #8f8b81;
+  /* Effectbot's accent: selection, in/out handles, primary action. */
+  --accent: #d7f75b;
+  --accent-ink: #0d0d0c;
+  --play: #ff5a4f;
+  --ok: #5fd38a;
+  --err: #ff8a8a;
+  /* A found song's tick on the timeline: 3:1 against the timeline (--panel-2). Not a state colour; songs only. */
+  --song: #3fc1b0;
+  /* The preview mode badges (DIRECT / REMUX / COMPAT) and their text. */
+  --badge-direct: var(--ok);
+  --badge-remux: #6fa8e8;
+  --badge-compat: var(--accent);
+  --badge-ink: #0d0d0c;
+  /* The watch room: the letterbox around the film, and the shade behind what is laid over it (controls, captions). */
+  --film: #000;
+  --scrim: rgba(0, 0, 0, 0.72);
+  /* Text and the accent laid over the film (the editor's viewer is black in both themes). */
+  --on-film: #efebe3;
+  --on-film-dim: #a8a49a;
+  --accent-on-film: #d7f75b;
+  --film-panel: rgba(13, 13, 12, 0.88);
+  /* Drop shadows of floating panels (results, drawer, toasts). */
+  --shadow: rgba(0, 0, 0, 0.5);
+  /* The timeline canvas (timeline-draw.ts reads these through readTimelinePalette): its track, the overview strip,
+     the ruler's minor and major ticks, the not-yet-remuxed shade and hatching, the in/out selection on the track and
+     on the overview, and the overview's view window. The playhead is --play, the handles --accent. */
+  --tl-track: #262622;
+  --tl-overview: #191916;
+  --tl-tick: #3d3b35;
+  --tl-tick-major: #5f5c54;
+  --tl-shade: rgba(0, 0, 0, 0.45);
+  --tl-hatch: rgba(255, 255, 255, 0.06);
+  --tl-selection: rgba(215, 247, 91, 0.2);
+  --tl-selection-ov: rgba(215, 247, 91, 0.6);
+  --tl-window: rgba(239, 235, 227, 0.7);
+  --sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --serif: "Instrument Serif", "Times New Roman", serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+/* Rose: effectbot's light theme. A little darker than effectbot's pink and red where they are small text on these
+   panels (4.5:1). */
+:root[data-theme="rose"] {
+  color-scheme: light;
+  --bg: #f5f0e8;
+  --panel: #ece6dc;
+  --panel-2: #e2dbcf;
+  --line: #cdc2b0;
+  --edge: #82776a;
+  --row-hover: #d7cfc1;
+  --text: #1b1714;
+  --dim: #625a50;
+  --accent: #b80f58;
+  --accent-ink: #fff;
+  --play: #c42f17;
+  --ok: #17703d;
+  --err: #b42a22;
+  --song: #0b6b60;
+  --badge-direct: #1d8549;
+  --badge-remux: #2f6fc4;
+  --badge-compat: var(--accent);
+  --badge-ink: #fff;
+  --accent-on-film: #ff6fa6;
+  --shadow: rgba(60, 35, 25, 0.22);
+  --tl-track: #d6cebf;
+  --tl-overview: #d9d1c3;
+  --tl-tick: #b5aa98;
+  --tl-tick-major: #8f8574;
+  --tl-shade: rgba(27, 23, 20, 0.16);
+  --tl-hatch: rgba(27, 23, 20, 0.1);
+  --tl-selection: rgba(184, 15, 88, 0.16);
+  --tl-selection-ov: rgba(184, 15, 88, 0.55);
+  --tl-window: rgba(27, 23, 20, 0.7);
+}
