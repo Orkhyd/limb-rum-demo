@@ -1,9 +1,10 @@
 @import "./tokens.css";
 
-/* The watch room: "a cinema with the house lights down". The film fills the window; the two bands (title and
-   people on top, transport below) fade after a few seconds of stillness while it plays, and a pause brings them
-   back. Room events surface on their own, top centre, so they never collide with subtitles; a mark is confirmed in
-   the control row, by the flag. */
+/* The watch room: the film first. It fills the window, held by the logo's four corners while you stand at the door; you
+   join, and the corners let go. The two bands (who is here above; the film's line and the controls below) lie over it and
+   fade after a few seconds of stillness while it plays; a pause brings them back. Room events surface on their own, top
+   centre, so they never collide with subtitles; a mark is confirmed on the film's line, beside its pin.
+   Held upright, a phone has room to spare: the film sits on top, the controls and tonight's marks below it. */
 
 * {
   box-sizing: border-box;
@@ -42,12 +43,23 @@ button[aria-disabled="true"] {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* Until a key is pressed the ring would only decorate what the page focused by itself (Join, then Play). */
+.no-keys :focus-visible {
+  outline: none;
+}
+/* Yellow on yellow would not show. */
+.primary:focus-visible,
+.mark-btn:focus-visible {
+  outline-color: var(--text);
+}
 /* Layers that set their own display still obey `hidden`. */
 .join[hidden],
 .modal[hidden],
 .ended[hidden],
 .rotate[hidden],
-.song-bar[hidden] {
+.song-bar[hidden],
+.still[hidden],
+.tx[hidden] {
   display: none;
 }
 .sr {
@@ -59,31 +71,15 @@ button[aria-disabled="true"] {
   white-space: nowrap;
 }
 
-/* ── the film ── */
-.stage {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  /* Taps belong to the page (show the controls, double-tap to jump), not to the browser's zoom. */
-  touch-action: manipulation;
-}
-.stage video {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  background: var(--film);
-}
-body.idle {
-  cursor: none;
-}
-
-/* ── the two bands ── */
-/* The bottom band's height (seek strip + 44 px control row + padding), so what sits above it (notes, the menu)
-   follows it instead of guessing. */
+/* The bottom band's height (the film's line, one control row, padding) and what the pins add above it, so what sits
+   over it (notes, the menu) follows instead of guessing. */
 :root {
-  --seek-h: 20px;
-  --bar-h: calc(var(--seek-h) + 44px + 14px);
+  --film-ar: 1.7778;
+  --seek-h: 22px;
+  --row-h: 46px;
+  --pins-h: 0px;
+  --knob: 18px;
+  --bar-h: calc(var(--seek-h) + var(--row-h) + 16px);
 }
 /* A finger needs a taller strip to grab the seek bar; a mouse does not. */
 @media (pointer: coarse) {
@@ -91,12 +87,153 @@ body.idle {
     --seek-h: 28px;
   }
 }
+body:has(.has-marks) {
+  --pins-h: 32px;
+}
+
+/* ── the film ── */
+.stage {
+  position: fixed;
+  inset: 0;
+  /* The corners are sized from this box (cqw, cqh). */
+  container-type: size;
+  overflow: hidden;
+  /* Taps belong to the page (show the controls, double-tap to jump), not to the browser's zoom. */
+  touch-action: manipulation;
+}
+.stage video,
+.still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.stage video {
+  background: var(--film);
+}
+body.idle {
+  cursor: none;
+}
+
+/* The logo's corners, on the picture itself whatever the film's shape. */
+.frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(100cqw, 100cqh * var(--film-ar));
+  aspect-ratio: var(--film-ar);
+  transform: translate(-50%, -50%);
+  /* Above the shade of the Join card, below its words. */
+  z-index: 1;
+  pointer-events: none;
+}
+.frame i {
+  --arm: clamp(26px, 3.4cqw, 52px);
+  position: absolute;
+  width: var(--arm);
+  height: var(--arm);
+  border: 0 solid var(--accent);
+  transition:
+    transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.45s ease-out;
+}
+.frame i:nth-child(1) {
+  left: 7%;
+  top: 12%;
+  border-width: calc(var(--arm) * 0.18) 0 0 calc(var(--arm) * 0.18);
+}
+.frame i:nth-child(2) {
+  right: 7%;
+  top: 12%;
+  border-width: calc(var(--arm) * 0.18) calc(var(--arm) * 0.18) 0 0;
+}
+.frame i:nth-child(3) {
+  left: 7%;
+  bottom: 12%;
+  border-width: 0 0 calc(var(--arm) * 0.18) calc(var(--arm) * 0.18);
+}
+.frame i:nth-child(4) {
+  right: 7%;
+  bottom: 12%;
+  border-width: 0 calc(var(--arm) * 0.18) calc(var(--arm) * 0.18) 0;
+}
+/* Joined: the corners let go of the picture. */
+body:not(.lobby) .frame i {
+  opacity: 0;
+}
+body:not(.lobby) .frame i:nth-child(1) {
+  transform: translate(-10cqw, -14cqh);
+}
+body:not(.lobby) .frame i:nth-child(2) {
+  transform: translate(10cqw, -14cqh);
+}
+body:not(.lobby) .frame i:nth-child(3) {
+  transform: translate(-10cqw, 14cqh);
+}
+body:not(.lobby) .frame i:nth-child(4) {
+  transform: translate(10cqw, 14cqh);
+}
+
+/* ── the door: the lobby before the film ── */
+.join {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 16px 12%;
+  background: rgba(6, 6, 6, 0.62);
+  text-align: center;
+}
+.join > * {
+  margin: 0;
+  max-width: 100%;
+}
+.join h1 {
+  font-size: clamp(28px, 4.6vw, 62px);
+  line-height: 1.02;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.join .who {
+  font-size: 17px;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.join .who:empty {
+  display: none;
+}
+.join .status {
+  font: 500 14px var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.join .hint {
+  color: var(--on-film-dim);
+  font-size: 14px;
+}
+.primary {
+  min-height: 52px;
+  margin: 8px 0;
+  padding: 0 32px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 650;
+  font-size: 18px;
+}
+
+/* ── the two bands ── */
 .band {
   position: fixed;
   left: 0;
   right: 0;
   z-index: 10;
-  padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  padding: 10px max(20px, env(safe-area-inset-right)) 10px max(20px, env(safe-area-inset-left));
   transition:
     opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1),
     visibility 0s linear 0s;
@@ -107,126 +244,122 @@ body.idle {
   align-items: center;
   gap: 16px;
   background: linear-gradient(to bottom, var(--scrim), transparent);
-  padding-top: max(10px, env(safe-area-inset-top));
-  padding-bottom: 22px;
+  padding-top: max(14px, env(safe-area-inset-top));
+  padding-bottom: 24px;
 }
-/* Slim: the seek strip and one control row, nothing stacked. The scrim only darkens what the controls sit on. */
+/* Slim: the film's line and one control row, nothing stacked. The scrim only darkens what the controls sit on. */
 .band.bottom {
   bottom: 0;
   background: linear-gradient(to top, var(--scrim) 45%, transparent);
   padding-top: 4px;
-  padding-bottom: max(10px, env(safe-area-inset-bottom));
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
 }
-/* House lights down: faded bands also leave the tab order (visibility), once the fade has run. Short: a 0.9 s fade
-   read as the page not answering a tap. Dismissed with a tap (hide-fast), shorter still. */
-body.idle .band {
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 0.35s ease-out,
-    visibility 0s linear 0.35s;
+.name {
+  font: 15px var(--wordmark);
+  text-transform: uppercase;
+  white-space: nowrap;
 }
-body.idle.hide-fast .band {
-  transition:
-    opacity 0.22s ease-out,
-    visibility 0s linear 0.22s;
-}
-/* Before Join only the top band shows, over the dimmed frame: the lobby. */
-body.lobby .band.bottom {
-  display: none;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  flex: 1;
-}
-.mark {
-  width: 24px;
-  height: 24px;
-  flex: none;
-}
-.mark-frame {
-  fill: var(--brand);
-}
-.mark-play {
-  fill: var(--text);
+.name .dash {
+  color: var(--brand);
 }
 .film {
-  font-weight: 600;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  color: var(--on-film-dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.film b {
+  color: var(--text);
+  font-weight: 600;
+}
 
 /* ── people ── */
-.avatars {
+.face {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--face, 28px);
+  height: var(--face, 28px);
+  border-radius: 50%;
+  background: var(--who, var(--panel-2));
+  color: #0b0b0a;
+  font-weight: 650;
+  font-size: calc(var(--face, 28px) * 0.48);
+  line-height: 1;
+  /* On a pin: a rim against the film, and a step aside when another is close (--step). */
+  box-shadow: var(--rim, none);
+  transform: translateX(calc(var(--step, 0) * 9px));
+}
+/* A picture keeps its person's colour as a rim. */
+.face img {
+  width: 100%;
+  height: 100%;
+  padding: 2px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.people {
   display: flex;
-  flex-direction: row-reverse;
+  gap: 18px;
   margin: 0;
-  padding: 0 0 0 8px;
+  padding: 0;
   list-style: none;
   flex: none;
 }
-.avatar {
-  position: relative;
-  width: 30px;
-  height: 30px;
-  margin-left: -8px;
-  border-radius: 50%;
-  background: var(--panel-2);
-  /* The ring says how that person is doing; the gap keeps overlapping avatars apart. */
-  box-shadow:
-    0 0 0 2px var(--film),
-    0 0 0 4px var(--ok);
-  display: grid;
-  place-items: center;
+.person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
-/* Not by colour alone: catching up is a dashed ring, buffering a light ring around a faded face. Neutral, not
-   --err: a buffering friend is not an error. */
-.avatar.catching-up {
-  box-shadow: 0 0 0 2px var(--film);
+.person-name {
+  max-width: 14ch;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.people.is-many {
+  gap: 8px;
+}
+.people.is-many .person-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+/* How someone is doing shows only when they are not simply watching, and not by colour alone: catching up is a dashed
+   ring, buffering a light ring around a faded face. Neutral, not --err: a buffering friend is not an error. */
+.person.catching-up .face {
   outline: 2px dashed var(--dim);
   outline-offset: 2px;
 }
-/* On the Join card: here, not watching. Dimmed, no ring. */
-.avatar.lobby {
-  box-shadow: 0 0 0 2px var(--film);
-  opacity: 0.45;
-}
-.avatar.stalled {
+.person.stalled .face {
   box-shadow:
     0 0 0 2px var(--film),
     0 0 0 4px var(--text);
 }
-.avatar.stalled > * {
+.person.stalled .face > * {
   opacity: 0.55;
 }
-.avatar img {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  object-fit: cover;
-}
-.avatar .initial {
-  font-weight: 600;
-  font-size: 14px;
+/* On the Join card: here, not watching. */
+.person.lobby {
+  opacity: 0.5;
 }
 
 /* ── signals: top centre, never over the subtitles ── */
 .signals {
-  position: fixed;
-  top: 60px;
+  position: absolute;
+  top: calc(max(14px, env(safe-area-inset-top)) + 50px);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 20;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: min(560px, calc(100vw - 32px));
+  width: min(560px, calc(100% - 32px));
   pointer-events: none;
 }
 .caption,
@@ -234,37 +367,37 @@ body.lobby .band.bottom {
 .reconnecting {
   margin: 0;
   max-width: 100%;
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: var(--scrim);
+  padding: 8px 15px;
+  border-radius: 8px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .caption {
-  font-weight: 600;
+  background: var(--on-film);
+  color: var(--accent-ink);
+  font-weight: 550;
+}
+.catching,
+.reconnecting {
+  background: var(--film-panel);
+  font-size: 14px;
 }
 .catching {
-  color: var(--dim);
-  font-size: 13px;
+  color: var(--on-film-dim);
 }
 .caption:empty,
 .catching:empty {
   display: none;
 }
-.reconnecting {
-  border: 1px solid var(--edge);
-  font-size: 13px;
-}
 
 .spinner {
-  position: fixed;
+  position: absolute;
   top: 50%;
   left: 50%;
   width: 40px;
   height: 40px;
   margin: -20px 0 0 -20px;
-  z-index: 5;
   border: 3px solid var(--line);
   border-top-color: var(--accent);
   border-radius: 50%;
@@ -279,12 +412,13 @@ body.lobby .band.bottom {
 .note {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--bar-h) + 10px + env(safe-area-inset-bottom));
+  bottom: calc(var(--bar-h) + var(--pins-h) + 10px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   z-index: 20;
   margin: 0;
+  width: max-content;
   max-width: min(560px, calc(100vw - 32px));
-  padding: 8px 14px;
+  padding: 9px 15px;
   border-radius: 8px;
   background: var(--panel-2);
   border: 1px solid var(--line);
@@ -294,7 +428,7 @@ body.lobby .band.bottom {
   border-color: var(--err);
 }
 
-/* ── a phone held upright: the offer to turn the film sideways ── */
+/* ── a tablet held upright: the offer to turn the film sideways ── */
 /* In the dark band under the picture (a 16:9 frame is 56.25vw tall, centred), clear of the signals at the top, the
    subtitles on the picture and the notes above the controls. It fades with the bands. */
 .rotate {
@@ -302,17 +436,17 @@ body.lobby .band.bottom {
   left: 50%;
   top: calc(50% + 28.125vw + 16px);
   transform: translateX(-50%);
-  z-index: 15;
+  z-index: 9;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   min-height: 44px;
   padding: 0 16px;
   border: 1px solid var(--edge);
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--scrim);
   color: var(--text);
-  font-size: 14px;
   white-space: nowrap;
   transition:
     opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1),
@@ -327,17 +461,9 @@ body.lobby .band.bottom {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-body.idle .rotate {
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 0.9s cubic-bezier(0.16, 1, 0.3, 1),
-    visibility 0s linear 0.9s;
-}
-
 .diag {
   position: fixed;
-  top: 60px;
+  top: 64px;
   right: 16px;
   z-index: 25;
   margin: 0;
@@ -351,14 +477,18 @@ body.idle .rotate {
   white-space: pre;
 }
 
-/* ── transport ── */
+/* ── the film's line ── */
+.line {
+  position: relative;
+  height: var(--seek-h);
+}
 .seek {
   --played: 0%;
   --ready-from: 0%;
   --ready: 100%;
   display: block;
   width: 100%;
-  /* The visible rail is the 4 px track inside; the strip around it is the grab area (taller on touch, --seek-h). */
+  /* The visible rail is the 6 px track inside; the strip around it is the grab area (taller on touch, --seek-h). */
   height: var(--seek-h);
   margin: 0;
   background: transparent;
@@ -366,46 +496,125 @@ body.idle .rotate {
   cursor: pointer;
   touch-action: none;
 }
-/* Played in amber (progress), what the stream can play lighter (from its start: mid-film for a lower quality), the rest a dim rail. */
+/* Played in yellow (progress), what the stream can play lighter (from its start: mid-film for a lower quality), the rest a dim rail. */
 .seek::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
+  height: 6px;
+  border-radius: 3px;
   background:
     linear-gradient(to right, var(--accent) var(--played), transparent var(--played)),
-    linear-gradient(to right, var(--edge) var(--ready-from), var(--dim) var(--ready-from) var(--ready), var(--edge) var(--ready));
-  transition: height 0.15s ease-out;
+    linear-gradient(to right, var(--line) var(--ready-from), var(--edge) var(--ready-from) var(--ready), var(--line) var(--ready));
 }
 .seek::-moz-range-track {
-  height: 4px;
-  border-radius: 2px;
+  height: 6px;
+  border-radius: 3px;
   background:
     linear-gradient(to right, var(--accent) var(--played), transparent var(--played)),
-    linear-gradient(to right, var(--edge) var(--ready-from), var(--dim) var(--ready-from) var(--ready), var(--edge) var(--ready));
+    linear-gradient(to right, var(--line) var(--ready-from), var(--edge) var(--ready-from) var(--ready), var(--line) var(--ready));
 }
 .seek::-webkit-slider-thumb {
   appearance: none;
-  width: 14px;
-  height: 14px;
-  margin-top: -5px;
+  width: var(--knob);
+  height: var(--knob);
+  margin-top: calc((6px - var(--knob)) / 2);
   border-radius: 50%;
   background: var(--accent);
   border: 0;
 }
 .seek::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
+  width: var(--knob);
+  height: var(--knob);
   border-radius: 50%;
   background: var(--accent);
   border: 0;
 }
 
+/* A pin stands where the knob would (the knob's centre never reaches the rail's ends), above the rail and out of the
+   way of the pointer: pressing there still seeks. */
+.pins {
+  pointer-events: none;
+}
+.pin,
+.tip {
+  --x: calc(var(--knob) / 2 + (100% - var(--knob)) * var(--at, 0));
+  position: absolute;
+  bottom: calc(50% + 5px);
+}
+.pin {
+  --face: 22px;
+  --rim: 0 0 0 1.5px var(--film);
+  left: var(--x);
+  display: grid;
+  justify-items: center;
+  transform: translateX(-50%);
+}
+.pin::after {
+  content: "";
+  width: 2px;
+  height: 8px;
+  background: var(--who);
+}
+.pin.is-new {
+  animation: pin-in 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+@keyframes pin-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -18px);
+  }
+}
+/* The confirmation beside the newest pin, and the ±10 s adding up over the knob. */
+.tip {
+  bottom: calc(50% + 12px);
+  left: calc(var(--x) + 18px);
+  z-index: 2;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 80px));
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--on-film);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.25s ease-in,
+    visibility 0s linear 0.25s;
+}
+.tip.on-left {
+  left: auto;
+  right: calc(100% - var(--x) + 18px);
+}
+.tip.jump-chip {
+  left: clamp(28px, var(--x), calc(100% - 28px));
+  transform: translateX(-50%);
+}
+.has-marks .tip.jump-chip {
+  bottom: calc(50% + 38px);
+}
+.tip.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0s linear 0s;
+}
+
+/* ── the controls ── */
 /* One line, always: the song card takes the free middle and is cut, never wrapped onto a row of its own. */
 .row {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 2px;
-  height: 44px;
+  gap: 4px;
+  height: var(--row-h);
 }
 .row-mid {
   flex: 1 1 0;
@@ -413,92 +622,67 @@ body.idle .rotate {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 8px;
-  position: relative;
+  padding: 0 4px;
 }
-.mark-wrap {
-  position: relative;
+/* What the room is for besides watching: the one filled button. */
+.mark-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: 9px;
   flex: none;
-}
-/* A mark's confirmation: plain text floating directly above the flag icon (no pill box), animating up smoothly. */
-.marked-text {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 2px);
-  z-index: 2;
-  width: max-content;
-  max-width: min(260px, calc(100vw - 32px));
-  margin: 0;
-  padding: 0;
-  background: transparent;
+  min-height: 44px;
+  margin: 0 4px;
+  padding: 0 18px;
   border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.mark-btn svg {
+  width: 15px;
+  height: 17px;
+  flex: none;
+  fill: currentColor;
+}
+/* A button that says something: "What's this song?", "Subtitles English". */
+.tx {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--on-film-dim);
+  white-space: nowrap;
+}
+.tx b {
+  max-width: 12ch;
   color: var(--text);
-  font-size: 12px;
   font-weight: 600;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  text-shadow:
-    0 1px 4px rgba(0, 0, 0, 0.9),
-    0 0 2px rgba(0, 0, 0, 0.95);
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transform: translate(-50%, 6px);
-  transition:
-    opacity 0.25s ease-in,
-    transform 0.25s ease-in,
-    visibility 0s linear 0.25s;
 }
-.marked-text.is-on {
-  opacity: 1;
-  visibility: visible;
-  transform: translate(-50%, 0);
-  transition:
-    opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-    visibility 0s linear 0s;
+.tx[aria-expanded="true"] {
+  background: var(--panel-2);
 }
-/* Accumulated ±10 s jump feedback: out of the row's flow (absolute, centred on its middle), so it never widens or wraps the row. */
-.marked-chip {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  z-index: 1;
-  width: max-content;
-  max-width: min(320px, calc(100vw - 32px));
-  margin: 0;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: var(--film-panel);
-  border: 1px solid var(--line);
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transform: translate(-50%, calc(-50% + 8px)) scale(0.96);
-  transition:
-    opacity 0.3s ease-in,
-    transform 0.3s ease-in,
-    visibility 0s linear 0.3s;
-}
-.marked-chip.is-on {
-  opacity: 1;
-  visibility: visible;
-  transform: translate(-50%, -50%) scale(1);
-  transition:
-    opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
-    visibility 0s linear 0s;
+.icon svg,
+.tx svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 /* The song sits in the control row like the clock does: no card, no edge, only the bottom scrim under it, at the
    height of the row's icons so the bar never grows when it appears. The text carries a soft shadow instead of a
@@ -681,16 +865,8 @@ body.idle .rotate {
   background: transparent;
   color: var(--text);
 }
-.icon svg {
-  width: 22px;
-  height: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.icon svg .fill {
+.icon svg .fill,
+.tx svg .fill {
   fill: currentColor;
   stroke: none;
 }
@@ -721,17 +897,20 @@ body.idle .rotate {
 }
 @keyframes mark-pop {
   40% {
-    transform: scale(1.25) rotate(-8deg);
+    transform: scale(1.35) rotate(-10deg);
   }
   to {
     transform: scale(1);
   }
 }
 .time {
-  margin: 0 8px;
-  font: 14px var(--mono);
+  margin: 0 10px;
+  font: 500 14px var(--mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.time .total {
+  color: var(--on-film-dim);
 }
 .volume {
   display: flex;
@@ -740,14 +919,27 @@ body.idle .rotate {
 .volume input {
   width: 84px;
   height: 44px;
+  margin: 0 8px 0 0;
   accent-color: var(--text);
   cursor: pointer;
 }
 
-/* ── audio and subtitles ── */
+/* At the door: how far the film is and what was marked, nothing to press but Join. */
+body.lobby .row {
+  display: none;
+}
+body.lobby .seek::-webkit-slider-thumb {
+  opacity: 0;
+}
+body.lobby .seek::-moz-range-thumb {
+  opacity: 0;
+}
+
+/* ── audio, subtitles, quality ── */
 .menu {
   position: fixed;
-  right: 16px;
+  /* Above the button it belongs to (setMenu). */
+  right: var(--menu-right, 16px);
   bottom: calc(var(--bar-h) + 6px + env(safe-area-inset-bottom));
   z-index: 30;
   width: min(340px, calc(100vw - 32px));
@@ -756,7 +948,7 @@ body.idle .rotate {
   overflow-y: auto;
   padding: 8px 6px;
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 10px;
   box-shadow: 0 16px 40px var(--scrim);
 }
@@ -764,11 +956,6 @@ body.idle .rotate {
   margin: 0;
   padding: 4px 0 8px;
   border: 0;
-}
-/* A divider only between visible groups: the Quality group is hidden when the film offers no lower version. */
-.menu fieldset:not([hidden]) ~ fieldset {
-  border-top: 1px solid var(--line);
-  padding-top: 8px;
 }
 .menu legend {
   padding: 4px 10px;
@@ -813,74 +1000,6 @@ body.idle .rotate {
   white-space: nowrap;
 }
 
-/* ── the join card: the lobby before the film ── */
-.join {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: var(--scrim);
-}
-.card {
-  width: min(420px, 100%);
-  padding: 32px 28px 24px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 24px 60px var(--scrim);
-  text-align: center;
-}
-/* The film's title in effectbot's serif, like its pages. */
-.card h1 {
-  margin: 0;
-  font-family: var(--serif);
-  font-size: 40px;
-  line-height: 1.05;
-  font-weight: 400;
-  letter-spacing: -0.01em;
-  text-wrap: balance;
-  overflow-wrap: anywhere;
-}
-.card .year {
-  margin: 6px 0 0;
-  color: var(--dim);
-}
-.card .year:empty {
-  display: none;
-}
-.card .status {
-  margin: 22px 0 0;
-  font: 15px var(--mono);
-  font-variant-numeric: tabular-nums;
-}
-.card .who {
-  margin: 6px 0 0;
-  color: var(--dim);
-  overflow-wrap: anywhere;
-}
-.card .who:empty {
-  display: none;
-}
-.primary {
-  display: block;
-  width: 100%;
-  min-height: 48px;
-  margin-top: 24px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 650;
-  font-size: 16px;
-}
-.card .hint {
-  margin: 14px 0 0;
-  color: var(--dim);
-  font-size: 13px;
-}
-
 /* ── help ── */
 .modal {
   position: fixed;
@@ -902,9 +1021,8 @@ body.idle .rotate {
 }
 .modal-card h2 {
   margin: 0 0 12px;
-  font-family: var(--serif);
-  font-size: 26px;
-  font-weight: 400;
+  font-size: 22px;
+  font-weight: 600;
 }
 .modal-card td {
   padding: 5px 12px 5px 0;
@@ -936,15 +1054,10 @@ kbd {
 
 /* ── hover and press ── */
 /* Hover fills only where a pointer really hovers: a phone keeps `:hover` latched on the last button tapped, which left
-   the flag (or any control) sitting on a solid square after the tap. A tap gets `:active` instead, gone on release. */
+   a control sitting on a solid square after the tap. A tap gets `:active` instead, gone on release. */
 @media (hover: hover) and (pointer: fine) {
-  .seek:hover::-webkit-slider-runnable-track {
-    height: 6px;
-  }
-  .seek:hover::-webkit-slider-thumb {
-    margin-top: -4px;
-  }
   .icon:hover:not(:disabled, [aria-disabled="true"]),
+  .tx:hover:not(:disabled, [aria-disabled="true"]),
   .song-bar-main.is-link:hover,
   .song-dismiss:hover {
     background: var(--panel-2);
@@ -958,14 +1071,16 @@ kbd {
   .choice:hover:not(.off) {
     background: var(--row-hover);
   }
-  .primary:hover:not(:disabled) {
-    filter: brightness(1.08);
+  .primary:hover:not(:disabled),
+  .mark-btn:hover:not(:disabled) {
+    filter: brightness(1.1);
   }
   .ghost:hover {
     border-color: var(--dim);
   }
 }
 .icon:active:not(:disabled, [aria-disabled="true"]),
+.tx:active:not(:disabled, [aria-disabled="true"]),
 .song-bar-main.is-link:active,
 .song-dismiss:active {
   background: var(--panel-2);
@@ -974,6 +1089,7 @@ kbd {
   background: var(--row-hover);
 }
 .primary:active:not(:disabled),
+.mark-btn:active:not(:disabled),
 .ghost:active {
   opacity: 0.85;
 }
@@ -986,60 +1102,390 @@ kbd {
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 18px;
-  background: var(--bg);
+  gap: 22px;
+  background: var(--film);
   text-align: center;
   padding: 16px;
 }
 .ended .mark {
-  width: 40px;
-  height: 40px;
+  width: 72px;
+  height: 72px;
 }
-/* The film's title alone names the room in the band; the mark stays on the ended screen. */
-.band.top .mark {
-  display: none;
+.mark-frame {
+  fill: var(--brand);
+}
+.mark-play {
+  fill: var(--text);
 }
 .ended h1 {
   margin: 0;
-  font-family: var(--serif);
-  font-size: 32px;
-  font-weight: 400;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
-/* ── phone ── */
-@media (max-width: 760px) {
-  .band.top {
-    padding-top: max(10px, env(safe-area-inset-top));
+/* ── over the film: everywhere but on a phone held upright ── */
+@media (min-width: 761px), (orientation: landscape) {
+  /* House lights down: faded bands also leave the tab order (visibility), once the fade has run. Short: a 0.9 s fade
+     read as the page not answering a tap. Dismissed with a tap (hide-fast), shorter still. */
+  body.idle .band {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.35s ease-out,
+      visibility 0s linear 0.35s;
   }
-  .band {
-    padding-left: max(10px, env(safe-area-inset-left));
-    padding-right: max(10px, env(safe-area-inset-right));
+  body.idle.hide-fast .band {
+    transition:
+      opacity 0.22s ease-out,
+      visibility 0s linear 0.22s;
   }
-  .row {
-    gap: 0;
+  body.idle .rotate {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.9s cubic-bezier(0.16, 1, 0.3, 1),
+      visibility 0s linear 0.9s;
   }
-  .row-mid {
-    padding: 0 4px;
+
+  /* Over the film there is no room for tonight's list: only a screen reader gets it there. */
+  .moments {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
-  /* The card stays one line in the row: its second line goes first (more room is made below, under .has-song). */
-  .song-bar {
-    max-width: 100%;
-  }
-  .song-meta {
+  /* The words, or the picture: one of the two, by the width there is. */
+  .tx svg {
     display: none;
   }
-  .time {
-    margin: 0 4px;
-    font-size: 12px;
+  /* While a song is up its button only needs its note: the card says the rest. */
+  .has-song #songBtn .word {
+    display: none;
   }
-  /* The hardware buttons set the volume on a phone; the mute button stays. */
+  .has-song #songBtn svg {
+    display: block;
+  }
+  @media (max-width: 1420px) {
+    .tx[data-part] .word {
+      display: none;
+    }
+    .tx[data-part] svg {
+      display: block;
+    }
+  }
+  @media (max-width: 1260px) {
+    #songBtn .word {
+      display: none;
+    }
+    #songBtn svg {
+      display: block;
+    }
+  }
+  @media (max-width: 1150px) {
+    .volume input,
+    .has-song .total {
+      display: none;
+    }
+  }
+  @media (max-width: 1000px) {
+    .more,
+    #audioNow,
+    #subsNow,
+    .has-song #qualityNow {
+      display: none;
+    }
+  }
+  @media (max-width: 860px) {
+    .total,
+    #qualityNow,
+    .song-meta,
+    .has-song :is(.time, #back10, #fwd10) {
+      display: none;
+    }
+    .band {
+      padding-left: max(12px, env(safe-area-inset-left));
+      padding-right: max(12px, env(safe-area-inset-right));
+    }
+    .row {
+      gap: 0;
+    }
+    .tx {
+      padding: 0 10px;
+    }
+    .mark-btn {
+      padding: 0 14px;
+    }
+    .time {
+      margin: 0 6px;
+      font-size: 13px;
+    }
+  }
+  @media (max-width: 620px) {
+    .song-art,
+    #back10,
+    #fwd10 {
+      display: none;
+    }
+  }
+  /* Landscape phone or a short window (full screen included): even thinner bands, so the picture keeps the height. */
+  @media (max-height: 500px) {
+    .band.top {
+      padding-top: max(8px, env(safe-area-inset-top));
+      padding-bottom: 14px;
+    }
+    .band.bottom {
+      padding-top: 2px;
+      padding-bottom: max(6px, env(safe-area-inset-bottom));
+    }
+    .signals {
+      top: 44px;
+    }
+    .pin {
+      --face: 18px;
+    }
+    .join {
+      gap: 6px;
+    }
+    .join h1 {
+      font-size: 30px;
+    }
+    .join .hint {
+      display: none;
+    }
+    .primary {
+      min-height: 46px;
+      margin: 4px 0;
+    }
+  }
+}
+@media (max-height: 500px) {
+  :root {
+    --row-h: 44px;
+    --bar-h: calc(var(--seek-h) + var(--row-h) + 8px);
+  }
+}
+
+/* ── held upright: the film on top, the controls and tonight's marks below ── */
+/* Nothing lies over the picture, so nothing fades. */
+@media (max-width: 760px) and (orientation: portrait) {
+  body {
+    display: flex;
+    flex-direction: column;
+  }
+  .band {
+    position: static;
+    flex: none;
+    background: none;
+  }
+  .band.top {
+    order: -1;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: max(12px, env(safe-area-inset-top)) 16px 12px;
+    background: none;
+  }
+  .band.bottom {
+    padding: 8px 16px 0;
+    background: none;
+  }
+  .people {
+    gap: 6px;
+    margin-left: auto;
+  }
+  .person-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  .film {
+    order: 3;
+    flex-basis: 100%;
+    font-size: 15px;
+  }
+  .stage {
+    position: relative;
+    inset: auto;
+    flex: none;
+    width: 100%;
+    aspect-ratio: var(--film-ar);
+    max-height: 56dvh;
+  }
+  .signals {
+    top: 10px;
+  }
+  /* At the door the picture takes the page, like a poster. */
+  body.lobby .stage {
+    flex: 1;
+    aspect-ratio: auto;
+    max-height: none;
+  }
+  body.lobby .still {
+    object-fit: cover;
+  }
+  body.lobby .frame {
+    width: 100cqw;
+    height: 100cqh;
+    aspect-ratio: auto;
+  }
+  .frame i {
+    --arm: 40px;
+  }
+  .frame i:nth-child(-n + 2) {
+    top: 7%;
+  }
+  .frame i:nth-child(n + 3) {
+    bottom: 7%;
+  }
+  .join h1 {
+    font-size: 38px;
+  }
+  .has-marks .line {
+    margin-top: 30px;
+  }
+  .row {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 8px;
+  }
+  .row > .icon {
+    margin-right: -8px;
+  }
+  #playBtn {
+    margin-left: -10px;
+  }
+  .time {
+    margin: 0 0 0 auto;
+  }
+  .volume,
+  #fsBtn {
+    order: 1;
+    margin-right: -8px;
+  }
   .volume input {
     display: none;
   }
-  .signals {
-    top: 52px;
+  .mark-btn {
+    order: 2;
+    width: 100%;
+    min-height: 58px;
+    margin: 0;
+    font-size: 18px;
   }
-  /* The menu becomes a bottom sheet, within thumb reach. */
+  .row-mid {
+    order: 3;
+    flex: 1 0 100%;
+    padding: 0;
+  }
+  #controls:not(.has-song) .row-mid {
+    display: none;
+  }
+  .song-bar {
+    width: 100%;
+    max-width: none;
+    height: 52px;
+    background: var(--panel);
+    border-radius: 8px;
+  }
+  .tx {
+    order: 4;
+    flex: 1 0 calc(50% - 4px);
+    min-width: 0;
+    background: var(--panel);
+  }
+  .tx svg {
+    display: none;
+  }
+  .rotate {
+    position: static;
+    flex: none;
+    margin: 8px 16px 0;
+    border-color: transparent;
+    background: var(--panel);
+    transform: none;
+  }
+  .note {
+    bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .moments {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px 16px max(16px, env(safe-area-inset-bottom));
+  }
+  body.lobby .moments {
+    display: none;
+  }
+  .moments h2 {
+    margin: 0 0 6px;
+    color: var(--on-film-dim);
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .moments p {
+    margin: 0;
+    color: var(--on-film-dim);
+  }
+  .moments ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .moments li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+  }
+  .moments time {
+    font: 500 14px var(--mono);
+    color: var(--accent);
+  }
+  .moment-words {
+    display: grid;
+    min-width: 0;
+  }
+  .moment-said {
+    color: var(--on-film-dim);
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 360px) and (orientation: portrait) {
+  .total {
+    display: none;
+  }
+  .frame i {
+    --arm: 26px;
+  }
+  .tx {
+    padding: 0 6px;
+    font-size: 14px;
+  }
+}
+/* No keyboard on a phone to list shortcuts for. */
+@media (max-width: 760px), (pointer: coarse) {
+  #helpBtn {
+    display: none;
+  }
+}
+/* Over the film, on a phone or a tablet, the people's faces give way to it (the server still tracks who waits). */
+@media (pointer: coarse) and (orientation: landscape), (pointer: coarse) and (min-width: 761px) {
+  .people {
+    display: none;
+  }
+}
+/* Upright, the button under the controls does the same in words; once in full screen, this one leads out of it. */
+@media (max-width: 760px) and (orientation: portrait) and (pointer: coarse) {
+  #fsBtn:not(.is-full) {
+    display: none;
+  }
+}
+/* The menu: a bottom sheet within thumb reach. Sideways a sheet would be a sliver, so there it is a panel on the right,
+   as tall as the space above the controls. */
+@media (max-width: 760px) and (min-height: 501px) {
   .menu {
     left: 0;
     right: 0;
@@ -1049,77 +1495,13 @@ kbd {
     border-radius: 14px 14px 0 0;
     padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
-  .card {
-    padding: 24px 20px 20px;
-  }
-  .card h1 {
-    font-size: 32px;
-  }
 }
-/* A phone or tablet, upright or sideways (a phone held sideways is wider than 760 px, hence pointer: coarse): no
-   keyboard to list shortcuts for, and the people's faces give way to the film (the server still tracks who waits). */
-@media (max-width: 760px), (pointer: coarse) {
-  #helpBtn,
-  .band.top .avatars {
-    display: none;
-  }
-}
-/* While the song card is up, the row makes room for it rather than wrapping: secondary controls step aside (the
-   keys still work) and come back when the card goes. */
-@media (max-width: 1024px) {
-  .band.bottom.has-song .time .total {
-    display: none;
-  }
-}
-@media (max-width: 760px) {
-  .band.bottom.has-song :is(.time, #back10, #fwd10) {
-    display: none;
-  }
-}
-@media (max-width: 420px) {
-  #back10,
-  #fwd10,
-  .time .total {
-    display: none;
-  }
-  /* The phone's buttons set the volume; mute comes back with the clock once the card goes. */
-  .band.bottom.has-song #muteBtn {
-    display: none;
-  }
-  .song-art {
-    display: none;
-  }
-  .song-bar-main {
-    padding-left: 10px;
-  }
-}
-/* Landscape phone or a short window (full screen included): even thinner bands, so the picture keeps the height. */
 @media (max-height: 500px) {
-  .band.top {
-    padding-top: max(6px, env(safe-area-inset-top));
-    padding-bottom: 14px;
-  }
-  .band.bottom {
-    padding-top: 2px;
-    padding-bottom: max(6px, env(safe-area-inset-bottom));
-  }
-  .avatar {
-    width: 26px;
-    height: 26px;
-  }
-  .signals {
-    top: 44px;
-  }
-  /* Sideways, a bottom sheet would be a sliver: the menu is a panel on the right, as tall as the space above the
-     controls, so Audio and Subtitles fit without scrolling a strip. */
   .menu {
-    left: auto;
     right: max(8px, env(safe-area-inset-right));
     bottom: calc(var(--bar-h) + 2px + env(safe-area-inset-bottom));
     width: min(360px, calc(100vw - 16px));
     max-height: calc(100vh - var(--bar-h) - 10px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    border-radius: 10px;
-    padding-bottom: 8px;
   }
 }
 
@@ -1138,18 +1520,17 @@ kbd {
   body.idle.hide-fast .band,
   .rotate,
   body.idle .rotate,
-  .seek::-webkit-slider-runnable-track,
+  .frame i,
   .song-ext,
   .song-bar-main,
   .song-dismiss,
-  .marked-text,
-  .marked-text.is-on,
-  .marked-chip,
-  .marked-chip.is-on {
+  .tip,
+  .tip.is-on {
     transition: none;
   }
   .song-bar,
   .song-bar.is-listening .song-art-icon,
+  .pin.is-new,
   #markBtn.is-marked svg {
     animation: none;
   }

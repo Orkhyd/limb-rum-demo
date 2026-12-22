@@ -1,6 +1,6 @@
 import type { RoomClientMsg, RoomPerson, RoomServerMsg, RoomStateMsg, RoomViewer } from "../src/types.ts";
-import { getRoomRow, recordMark, viewerFromQuery } from "./backend.ts";
-import { avatarSvg, FILM_BY_ID, findSongAt } from "./catalog.ts";
+import { CAMILLE, DEFAULT_ROOM_ID, DEFAULT_ROOM_POSITION, getRoomRow, recordMark, roomMarks, SACHA, viewerFromQuery } from "./backend.ts";
+import { FILM_BY_ID, findSongAt } from "./catalog.ts";
 import type { Database } from "./kit/sqlite.ts";
 
 type PeerMsg =
@@ -12,8 +12,8 @@ type PeerMsg =
   | { kind: "ask-state"; peerId: string };
 
 const COMPANIONS: readonly RoomViewer[] = [
-  { id: "companion-camille", name: "Camille", avatarUrl: avatarSvg("Camille", "#2a3548", "#e8ecf2"), status: "ready" },
-  { id: "companion-sacha", name: "Sacha", avatarUrl: avatarSvg("Sacha", "#3d2638", "#f7e7f2"), status: "ready" },
+  { ...CAMILLE, status: "ready" },
+  { ...SACHA, status: "ready" },
 ];
 
 export function installRoomWebSocketBridge(db: Database, onPersist: () => void): () => void {
@@ -67,7 +67,7 @@ export function installRoomWebSocketBridge(db: Database, onPersist: () => void):
         type: "state",
         playing: false,
         held: false,
-        position: 0,
+        position: this.roomId === DEFAULT_ROOM_ID ? DEFAULT_ROOM_POSITION : 0,
         updatedAt: Date.now(),
         audio: 1,
         action: null,
@@ -98,6 +98,8 @@ export function installRoomWebSocketBridge(db: Database, onPersist: () => void):
         this.postPeer({ kind: "presence", viewer: this.selfViewer(), peerId: this.peerId });
         this.deliver(this.state);
         this.deliver({ type: "viewers", viewers: this.allViewers() });
+        const marks = roomMarks(db, this.roomId);
+        if (marks.length) this.deliver({ type: "marks", marks });
       }, 45);
     }
 
@@ -272,7 +274,7 @@ export function installRoomWebSocketBridge(db: Database, onPersist: () => void):
       }
       if (msg.type === "mark") {
         const pos = Math.min(Math.max(msg.position, 0), this.duration);
-        recordMark(db, this.roomId, this.movieId, pos, this.you.name);
+        recordMark(db, this.roomId, this.movieId, pos, this.you);
         onPersist();
         this.postPeer({ kind: "marked", by: this.you, position: pos, senderId: this.peerId });
         this.deliver({ type: "marked", by: this.you, position: pos });

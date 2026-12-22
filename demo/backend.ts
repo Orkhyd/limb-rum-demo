@@ -1,9 +1,14 @@
-import type { RoomInfo, RoomPerson, RoomSummary } from "../src/types.ts";
-import { avatarSvg, DEMO_FILMS, FILM_BY_ID } from "./catalog.ts";
+import type { RoomInfo, RoomMark, RoomPerson, RoomSummary } from "../src/types.ts";
+import { DEMO_FILMS, type DemoFilm, FILM_BY_ID } from "./catalog.ts";
 import type { DemoHandler } from "./kit/fetch-bridge.ts";
 import type { Database } from "./kit/sqlite.ts";
 
 export const DEFAULT_ROOM_ID = "nocturne01";
+/** Where the seeded room is when you arrive: its two people are already in. */
+export const DEFAULT_ROOM_POSITION = 6;
+
+export const CAMILLE: RoomPerson = { id: "companion-camille", name: "Camille", avatarUrl: null };
+export const SACHA: RoomPerson = { id: "companion-sacha", name: "Sacha", avatarUrl: null };
 
 export type RoomRow = {
   id: string;
@@ -33,12 +38,12 @@ function makeRoomId(): string {
 }
 
 export function viewerFromQuery(search: string): RoomPerson {
-  const raw = new URLSearchParams(search).get("as")?.trim().slice(0, 32) || "You";
-  const slug = raw.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "you";
+  const raw = new URLSearchParams(search).get("as")?.trim().slice(0, 32) || "Alex";
+  const slug = raw.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "alex";
   return {
     id: `demo-${slug}`,
     name: raw,
-    avatarUrl: avatarSvg(raw, "#ffbc00", "#121418"),
+    avatarUrl: null,
   };
 }
 
@@ -54,6 +59,7 @@ export function prepareDemoDb(db: Database): void {
       room_id TEXT NOT NULL,
       movie_id TEXT NOT NULL,
       position REAL NOT NULL,
+      by_id TEXT NOT NULL,
       by_name TEXT NOT NULL,
       created_at INTEGER NOT NULL
     );
@@ -72,6 +78,8 @@ export function prepareDemoDb(db: Database): void {
     "nocturne-station-9",
     now - 1000 * 60 * 6,
   );
+  recordMark(db, DEFAULT_ROOM_ID, "nocturne-station-9", 9.4, CAMILLE);
+  recordMark(db, DEFAULT_ROOM_ID, "nocturne-station-9", 24.2, SACHA);
   db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run("seeded", "1");
 }
 
@@ -79,14 +87,24 @@ export function getRoomRow(db: Database, id: string): RoomRow | null {
   return db.query<RoomRow, [string]>("SELECT id, movie_id, started_at FROM rooms WHERE id = ?").get(id);
 }
 
-export function recordMark(db: Database, roomId: string, movieId: string, position: number, byName: string): void {
-  db.prepare("INSERT INTO marks (room_id, movie_id, position, by_name, created_at) VALUES (?, ?, ?, ?, ?)").run(
+export function recordMark(db: Database, roomId: string, movieId: string, position: number, by: RoomPerson): void {
+  db.prepare("INSERT INTO marks (room_id, movie_id, position, by_id, by_name, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(
     roomId,
     movieId,
     position,
-    byName,
+    by.id,
+    by.name,
     Date.now(),
   );
+}
+
+export function roomMarks(db: Database, roomId: string): RoomMark[] {
+  return db
+    .query<{ position: number; by_id: string; by_name: string }, [string]>(
+      "SELECT position, by_id, by_name FROM marks WHERE room_id = ? ORDER BY id",
+    )
+    .all(roomId)
+    .map((m) => ({ position: m.position, by: { id: m.by_id, name: m.by_name, avatarUrl: null } }));
 }
 
 export function createDemoBackend(
@@ -95,6 +113,7 @@ export function createDemoBackend(
     now?: () => number;
     viewerCount?: (roomId: string) => number;
     currentSearch?: () => string;
+    still?: (film: DemoFilm, at: number) => Promise<Blob | null>;
   } = {},
 ): DemoHandler {
   const nowFn = opts.now ?? (() => Date.now());
@@ -227,6 +246,15 @@ export function createDemoBackend(
         defaultSubtitle: film.info.defaultSubtitle,
       };
       return json(info);
+    }
+
+    const roomStillMatch = /^\/w\/([^/]+)\/still$/.exec(path);
+    if (roomStillMatch && method === "GET") {
+      const id = decodeURIComponent(roomStillMatch[1]);
+      const film = FILM_BY_ID.get(getRoomRow(db, id)?.movie_id ?? "");
+      const at = id === DEFAULT_ROOM_ID ? DEFAULT_ROOM_POSITION : 2;
+      const picture = film ? await opts.still?.(film, at).catch(() => null) : null;
+      return picture ? new Response(picture, { headers: { "content-type": "image/jpeg" } }) : error(404, "No picture");
     }
 
     const roomSubsMatch = /^\/w\/([^/]+)\/media\/subs\/([^/]+)$/.exec(path);

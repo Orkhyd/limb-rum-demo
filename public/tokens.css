@@ -2,8 +2,8 @@
    Two themes, the same as effectbot's site (Limblight): Nuit (dark, the default) and Rose (light), picked by
    <html data-theme> (theme.ts). The watch room is always Nuit: the film is the page. */
 
-/* Effectbot's type, served from the app (Latin subsets, OFL: fonts/OFL-Geist.txt covers Geist and Geist Mono,
-   fonts/OFL-InstrumentSerif.txt). Variable fonts: one file for every weight. */
+/* Effectbot's type, served from the app (Latin subsets, OFL: fonts/OFL-Geist.txt covers Geist and Geist Mono
+   and fonts/OFL-RubikMonoOne.txt the wordmark's). Geist is variable: one file for every weight. */
 @font-face {
   font-family: "Geist";
   src: url("./fonts/geist-latin-wght.woff2") format("woff2");
@@ -18,18 +18,13 @@
   font-style: normal;
   font-display: swap;
 }
+
+/* The wordmark. */
 @font-face {
-  font-family: "Instrument Serif";
-  src: url("./fonts/instrument-serif-latin-400.woff2") format("woff2");
+  font-family: "Rubik Mono One";
+  src: url("./fonts/rubik-mono-one-latin.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Instrument Serif";
-  src: url("./fonts/instrument-serif-latin-400-italic.woff2") format("woff2");
-  font-weight: 400;
-  font-style: italic;
   font-display: swap;
 }
 
@@ -43,14 +38,15 @@
   /* Edge of a control (input, select, outlined button): 3:1 against every panel (WCAG 1.4.11). --line is for dividers. */
   --edge: #6e6b62;
   --row-hover: #262622;
-  /* Logo yellow. Brand only: selection and primary actions keep --accent. */
+  /* Logo yellow: the wordmark, in both themes. */
   --brand: #ffbc00;
   --text: #efebe3;
   /* Secondary text: 4.5:1 against every panel. */
-  --dim: #8f8b81;
-  /* Effectbot's accent: selection, in/out handles, primary action. */
-  --accent: #d7f75b;
-  --accent-ink: #0d0d0c;
+  --dim: #a8a49a;
+  /* Where the film is, the one thing to press, and you. The logo is four corners around a film, so Nuit takes the logo's
+     yellow. */
+  --accent: #ffbc00;
+  --accent-ink: #17130a;
   --play: #ff5a4f;
   --ok: #5fd38a;
   --err: #ff8a8a;
@@ -67,8 +63,15 @@
   /* Text and the accent laid over the film (the editor's viewer is black in both themes). */
   --on-film: #efebe3;
   --on-film-dim: #a8a49a;
-  --accent-on-film: #d7f75b;
+  --accent-on-film: #ffbc00;
   --film-panel: rgba(13, 13, 12, 0.88);
+  /* The people in a room, one colour each: their face, their pins on the film's line. Yours is the accent. */
+  --who-1: #7cc4ff;
+  --who-2: #ff9d7a;
+  --who-3: #8fdc9f;
+  --who-4: #cfa8ff;
+  --who-5: #ff9ecb;
+  --who-6: #7fe0d6;
   /* Drop shadows of floating panels (results, drawer, toasts). */
   --shadow: rgba(0, 0, 0, 0.5);
   /* The timeline canvas (timeline-draw.ts reads these through readTimelinePalette): its track, the overview strip,
@@ -80,11 +83,11 @@
   --tl-tick-major: #5f5c54;
   --tl-shade: rgba(0, 0, 0, 0.45);
   --tl-hatch: rgba(255, 255, 255, 0.06);
-  --tl-selection: rgba(215, 247, 91, 0.2);
-  --tl-selection-ov: rgba(215, 247, 91, 0.6);
+  --tl-selection: rgba(255, 188, 0, 0.2);
+  --tl-selection-ov: rgba(255, 188, 0, 0.6);
   --tl-window: rgba(239, 235, 227, 0.7);
   --sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --serif: "Instrument Serif", "Times New Roman", serif;
+  --wordmark: "Rubik Mono One", system-ui, sans-serif;
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 

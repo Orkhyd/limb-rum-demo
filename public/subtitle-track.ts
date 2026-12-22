@@ -6,6 +6,9 @@ import { sleep } from "./ui.ts";
 const TIMING = /^(\S+)[ \t]+-->[ \t]+(\S+)(.*)$/;
 const STAMP = /^(?:(\d+):)?(\d{2}):(\d{2})\.(\d{3})$/;
 
+/** A mark is pressed after the line it is about: that line still counts this long after it went. */
+const LINE_GRACE_MS = 3000;
+
 /** A WebVTT timestamp (`mm:ss.ttt` or `hh:mm:ss.ttt`) in milliseconds, or null when it is not one. */
 function parseStamp(s: string): number | null {
   const m = STAMP.exec(s);
@@ -50,6 +53,37 @@ export function shiftVtt(text: string, by: number): string {
     out.push(lines.join("\n"));
   }
   return `${out.join("\n\n")}\n`;
+}
+
+/** What is said at `at` seconds in WebVTT `text`: the line on screen, or the one that has just gone. null for silence. */
+export function lineAt(text: string, at: number): string | null {
+  const ms = at * 1000;
+  let best: { end: number; words: string } | null = null;
+  for (const block of text.replace(/\r\n?/g, "\n").split(/\n{2,}/)) {
+    const lines = block.split("\n");
+    const i = lines.slice(0, 2).findIndex((l) => l.includes("-->"));
+    const m = i >= 0 ? TIMING.exec(lines[i] ?? "") : null;
+    const start = m ? parseStamp(m[1] ?? "") : null;
+    const end = m ? parseStamp(m[2] ?? "") : null;
+    if (start === null || end === null || start > ms || end + LINE_GRACE_MS < ms || (best && end < best.end)) continue;
+    const words = lines
+      .slice(i + 1)
+      .join(" ")
+      .replace(/<[^>]*>/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (words) best = { end, words };
+  }
+  return best?.words ?? null;
+}
+
+/** A browser writes cues at 5 % of the picture's height, each on a line a little taller. */
+const CUE_LINE_SHARE = 0.054;
+
+/** The WebVTT `line` that keeps a cue of `rows` lines clear of what covers the foot of the picture (both in pixels). */
+export function lineAbove(covered: number, height: number, rows: number): number {
+  const under = height > 0 ? Math.ceil(covered / (height * CUE_LINE_SHARE)) : 0;
+  return -(under + rows);
 }
 
 export function createSubtitleTrack(video: HTMLVideoElement, notify: (msg: string, error: boolean) => void, shift: () => number = () => 0) {
@@ -123,5 +157,8 @@ export function createSubtitleTrack(video: HTMLVideoElement, notify: (msg: strin
     }
   }
 
-  return { show, clear, retime };
+  /** The line said at movie time `t`, while a track is on. */
+  const said = (t: number) => (raw === null ? null : lineAt(raw, t));
+
+  return { show, clear, retime, said };
 }

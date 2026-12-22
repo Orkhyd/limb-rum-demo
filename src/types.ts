@@ -95,6 +95,8 @@ export type SessionInfo = {
 
 export type RoomPerson = { id: string; name: string; avatarUrl: string | null };
 export type RoomViewer = RoomPerson & { status: "ready" | "catching-up" | "stalled" | "lobby" }; // lobby: on the Join card, not watching yet
+/** Someone pressed Mark this: who, and the movie time on their screen. */
+export type RoomMark = { by: RoomPerson; position: number };
 export type RoomAction = "play" | "pause" | "seek" | "hold" | "resume" | "audio";
 export type RoomStateMsg = {
   type: "state";
@@ -112,6 +114,7 @@ export type RoomServerMsg =
   | { type: "viewers"; viewers: RoomViewer[] }
   | { type: "pong"; t: number; serverNow: number }
   | { type: "marked"; by: RoomPerson; position: number } // someone pressed Mark this: shown as a caption, nothing moves
+  | { type: "marks"; marks: RoomMark[] } // on connect: what was marked in this room before
   // A song lookup came back (`position`: the press, clamped): a hit goes to the whole room, any other result to the presser only
   | { type: "song"; by: RoomPerson; position: number; result: "hit" | "miss" | "unavailable" | "busy"; song: Song | null }
   | { type: "ended" };

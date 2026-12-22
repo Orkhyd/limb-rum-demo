@@ -68,6 +68,8 @@ function buildHostHtml(): string {
   let html = stripPwaLinks(readFileSync(join(ROOT, "public/index.html"), "utf8"));
   const replacements: [string, string][] = [
     ['<link rel="stylesheet" href="./host.css" />', '<link rel="stylesheet" href="/host.css" />\n    <link rel="stylesheet" href="/demo.css" />'],
+    // The demo's database is WebAssembly, which the real page's policy has no reason to allow.
+    ["script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'"],
     ['<script type="module" src="./host-main.ts"></script>', '<script type="module" src="/host-demo.js"></script>'],
   ];
   for (const [from, to] of replacements) {

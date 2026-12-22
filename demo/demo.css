@@ -14,9 +14,25 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
-body.lobby .band.top,
+/* The room starts under the notice, whatever height it wraps to; in full screen the notice goes. */
+.stage,
 .band.top {
-  top: 34px;
+  top: var(--demo-h, 34px);
+}
+
+:fullscreen [data-demo-banner].demo-room-banner {
+  display: none !important;
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  body:has(.demo-room-banner) {
+    padding-top: var(--demo-h, 34px);
+  }
+
+  .stage,
+  .band.top {
+    top: 0;
+  }
 }
 
 .demo-banner-btn {

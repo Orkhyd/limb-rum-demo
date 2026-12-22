@@ -1,13 +1,7 @@
 @import "./tokens.css";
 
-/* Wordmark font, served from the app (Latin subset, OFL: fonts/OFL-RubikMonoOne.txt). */
-@font-face {
-  font-family: "Rubik Mono One";
-  src: url("./fonts/rubik-mono-one-latin.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
+/* The host page: one thing to do, held by the logo's four corners (pick a film, start its room), then the open rooms as
+   plain rows. */
 
 * {
   box-sizing: border-box;
@@ -20,11 +14,15 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 14px / 1.45 var(--sans);
+  font: 15px / 1.45 var(--sans);
   display: flex;
   flex-direction: column;
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
+}
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 button,
@@ -36,11 +34,16 @@ button {
   cursor: pointer;
 }
 input {
-  background: var(--panel-2);
+  background: var(--panel);
   border: 1px solid var(--edge);
-  border-radius: 6px;
-  padding: 6px 10px;
+  border-radius: 8px;
+  padding: 0 12px;
+  min-height: 42px;
   min-width: 0;
+}
+input::placeholder {
+  color: var(--dim);
+  opacity: 1;
 }
 input:focus {
   outline: 1px solid var(--accent);
@@ -51,33 +54,29 @@ button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
-.dim {
-  color: var(--dim);
-}
 
 .ghost {
   background: transparent;
   border: 1px solid var(--edge);
-  border-radius: 6px;
-  padding: 5px 10px;
-  min-height: 32px;
+  border-radius: 8px;
+  padding: 0 14px;
+  min-height: 42px;
+  min-width: 44px;
+  white-space: nowrap;
 }
 .ghost:hover:not(:disabled) {
-  border-color: var(--dim);
+  border-color: var(--text);
 }
 .ghost[aria-pressed="true"] {
   border-color: var(--accent);
   color: var(--accent);
 }
 .ghost.small {
-  padding: 4px 9px;
-  font-size: 13px;
-  min-width: 24px;
-  min-height: 28px;
+  min-height: 36px;
 }
 .ghost.danger {
   color: var(--err);
-  border-color: color-mix(in srgb, var(--err) 45%, var(--edge));
+  border-color: color-mix(in srgb, var(--err) 55%, var(--edge));
 }
 .ghost.danger:hover:not(:disabled) {
   border-color: var(--err);
@@ -91,33 +90,26 @@ a:focus-visible {
   background: var(--accent);
   color: var(--accent-ink);
   border: 0;
-  border-radius: 6px;
-  padding: 8px 16px;
-  min-height: 36px;
+  border-radius: 8px;
+  padding: 0 24px;
+  min-height: 52px;
+  font-size: 17px;
   font-weight: 600;
   white-space: nowrap;
 }
 .primary:hover:not(:disabled) {
   filter: brightness(1.08);
 }
-.pill {
-  display: inline-block;
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-radius: 999px;
-  padding: 1px 8px;
-  font-size: 12px;
-  font-weight: 700;
+.primary:focus-visible {
+  outline-color: var(--text);
 }
 
 /* top bar */
 .topbar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: max(10px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 10px max(18px, env(safe-area-inset-left));
-  border-bottom: 1px solid var(--line);
-  background: var(--panel);
+  gap: 10px;
+  padding: max(14px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) 14px max(24px, env(safe-area-inset-left));
 }
 .brand {
   display: inline-flex;
@@ -125,7 +117,7 @@ a:focus-visible {
   margin-right: auto;
 }
 .brand .name {
-  font-family: "Rubik Mono One", system-ui, sans-serif;
+  font-family: var(--wordmark);
   font-weight: 400;
   font-size: 20px;
   letter-spacing: 0;
@@ -135,92 +127,127 @@ a:focus-visible {
   color: var(--brand);
 }
 .lib-count {
-  font-size: 13px;
+  margin-right: 6px;
   color: var(--dim);
 }
 
 /* main host shell */
 .shell {
-  width: min(100%, 780px);
+  width: min(100%, 1000px);
   margin: 0 auto;
-  padding: 28px max(18px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  padding: clamp(12px, 5vh, 56px) max(24px, env(safe-area-inset-right)) max(64px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 48px;
 }
 
 .notice {
   margin: 0;
   padding: 12px 14px;
   border-radius: 8px;
-  border: 1px solid var(--edge);
-  background: var(--panel);
+  border: 1px solid var(--err);
   color: var(--err);
 }
 
-.card {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 18px;
+/* the start of a night, in the logo's corners */
+.start {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+  padding: 48px 52px 44px;
 }
-.card h1,
-.rooms-section h2 {
+.frame i {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border: 0 solid var(--accent);
+}
+.frame i:nth-child(1) {
+  top: 0;
+  left: 0;
+  border-width: 7px 0 0 7px;
+}
+.frame i:nth-child(2) {
+  top: 0;
+  right: 0;
+  border-width: 7px 7px 0 0;
+}
+.frame i:nth-child(3) {
+  bottom: 0;
+  left: 0;
+  border-width: 0 0 7px 7px;
+}
+.frame i:nth-child(4) {
+  bottom: 0;
+  right: 0;
+  border-width: 0 7px 7px 0;
+}
+h1,
+h2,
+h3 {
   margin: 0;
-  font-family: var(--serif);
-  font-weight: 400;
-  font-size: 26px;
-  line-height: 1.15;
+  font-weight: 600;
+}
+.start h1 {
+  font-size: clamp(30px, 4.4vw, 44px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 .lead {
   margin: 0;
+  max-width: 80ch;
   color: var(--dim);
+  font-size: 16px;
+  text-wrap: pretty;
 }
 
 .picker {
   display: flex;
   gap: 10px;
-  align-items: center;
+  margin-top: 10px;
 }
 .search {
   position: relative;
   flex: 1;
+  min-width: 0;
 }
 .search input {
   width: 100%;
-  padding: 8px 12px;
+  min-height: 52px;
+  padding: 0 16px;
+  font-size: 17px;
 }
 .picked {
   margin: 0;
-  font-size: 13px;
-  color: var(--dim);
+  font-weight: 500;
 }
 
 .results {
   position: absolute;
   z-index: 30;
-  top: calc(100% + 4px);
+  top: calc(100% + 6px);
   left: 0;
   right: 0;
   margin: 0;
-  padding: 4px;
+  padding: 6px;
   list-style: none;
   background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 10px;
   max-height: 55vh;
   overflow: auto;
   box-shadow: 0 12px 40px var(--shadow);
 }
 .results > div {
   display: flex;
-  gap: 10px;
-  align-items: baseline;
-  padding: 7px 10px;
-  border-radius: 5px;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 6px;
   cursor: pointer;
 }
 .results > div.active,
@@ -228,7 +255,7 @@ a:focus-visible {
   background: var(--row-hover);
 }
 .results > div.active {
-  box-shadow: inset 2px 0 0 var(--accent);
+  outline: 1px solid var(--edge);
 }
 .results .t {
   flex: 1;
@@ -239,15 +266,11 @@ a:focus-visible {
 .results .y,
 .results .m {
   color: var(--dim);
-  font-size: 12px;
+  font-size: 13px;
   white-space: nowrap;
 }
 .results .none {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 8px 10px;
   color: var(--dim);
   cursor: default;
 }
@@ -256,83 +279,75 @@ a:focus-visible {
 .rooms-section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
+}
+.rooms-section h2 {
+  font-size: 22px;
+  letter-spacing: -0.01em;
 }
 .room-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
 .room-card {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 16px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 16px 28px;
+  padding: 22px 0 26px;
+}
+.room-card + .room-card {
+  border-top: 1px solid var(--line);
 }
 .room-head {
+  grid-column: 1 / -1;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
 }
 .room-meta {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
 .room-title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 19px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 .room-sub {
   margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
+  color: var(--dim);
 }
 .room-row {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
+  min-width: 0;
 }
 .field {
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 6px;
   color: var(--dim);
   font-size: 13px;
 }
-.field > span {
-  flex: none;
-  width: 82px;
-}
 .field > input {
-  flex: 1;
+  width: 100%;
   color: var(--text);
+  font-size: var(--input-size, 14px);
+}
+.invite input {
   font-family: var(--mono);
-  font-size: 12px;
 }
 
 .empty-rooms {
   margin: 0;
-  padding: 20px;
-  border: 1px dashed var(--line);
-  border-radius: 10px;
   color: var(--dim);
-  text-align: center;
 }
 
 /* toasts */
@@ -350,51 +365,69 @@ a:focus-visible {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: var(--panel-2);
-  color: var(--text);
-  border: 1px solid var(--line);
+  background: var(--text);
+  color: var(--bg);
   border-radius: 8px;
-  padding: 9px 12px;
+  padding: 11px 14px;
+  font-weight: 500;
   box-shadow: 0 8px 28px var(--shadow);
 }
 .toast.err {
-  border-color: var(--err);
+  background: var(--panel-2);
   color: var(--err);
+  border: 1px solid var(--err);
+}
+
+@media (max-width: 860px) {
+  .room-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 640px) {
-  input {
-    font-size: 16px;
+  /* 16 px: a smaller field makes iOS zoom the page when it takes the focus. */
+  .field {
+    --input-size: 16px;
   }
   .ghost,
   .ghost.small,
-  .primary,
-  .search input {
+  input {
     min-height: 44px;
-  }
-  .results > div {
-    min-height: 44px;
-    align-items: center;
   }
   .topbar {
-    flex-wrap: wrap;
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
     gap: 8px;
   }
-  .shell {
-    padding-top: 18px;
-    gap: 18px;
+  .topbar .ghost {
+    padding: 0 12px;
   }
-  .picker,
-  .room-row {
+  .lib-count {
+    margin-right: 2px;
+    white-space: nowrap;
+  }
+  .shell {
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+    gap: 36px;
+  }
+  .start {
+    padding: 28px 22px 26px;
+  }
+  .picker {
+    flex-direction: column;
+  }
+  /* The name gets the whole width, its two buttons share the next line. */
+  .test {
     flex-wrap: wrap;
   }
-  .picker > .primary {
-    width: 100%;
-  }
-  .field {
+  .test .field {
     flex-basis: 100%;
   }
-  .field > span {
-    width: auto;
+  .test .ghost {
+    flex: 1;
+  }
+}
+@media (max-width: 380px) {
+  .topbar .lib-count {
+    display: none;
   }
 }

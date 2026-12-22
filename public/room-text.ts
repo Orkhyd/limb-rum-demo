@@ -3,7 +3,7 @@
 import type { AudioTrack, RoomPerson, RoomStateMsg, RoomViewer, SubtitleTrack } from "../src/types.ts";
 import { SONG_BUSY, SONG_MISS, SONG_UNAVAILABLE, songText } from "./song-text.ts";
 import { meantToPlay } from "./sync.ts";
-import { channelLabel } from "./tracks.ts";
+import { channelLabel, languageName, namesLanguage } from "./tracks.ts";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -71,14 +71,25 @@ export function catchingUp(viewers: RoomViewer[], selfId: string): string | null
   return `${names.length} people are catching up`;
 }
 
-/** The join card's "who is here". */
-export function hereLine(viewers: RoomViewer[], selfId: string): string {
-  const names = others(viewers, selfId).map((v) => shortName(v.name));
-  if (names.length === 0) return "Nobody else is here yet";
-  if (names.length === 1) return `${names[0]} is here`;
-  if (names.length <= 3) return `${names.slice(0, -1).join(", ")} and ${names.at(-1)} are here`;
-  return `${names[0]}, ${names[1]} and ${names.length - 2} others are here`;
+/** "Léa", "Léa and Tom", "Léa, Tom and 3 others". */
+function nameList(viewers: RoomViewer[]): string {
+  const names = viewers.map((v) => shortName(v.name));
+  if (names.length <= 3) return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return `${names[0]}, ${names[1]} and ${names.length - 2} others`;
 }
+
+/** The Join card's "who is here": the people on the film first, else the ones waiting on their own Join card. */
+export function hereLine(viewers: RoomViewer[], selfId: string): string {
+  const rest = others(viewers, selfId);
+  const inside = rest.filter((v) => v.status !== "lobby");
+  if (inside.length) return `${nameList(inside)} ${inside.length === 1 ? "is" : "are"} already in`;
+  if (rest.length) return `${nameList(rest)} ${rest.length === 1 ? "is" : "are"} about to join too`;
+  return "Nobody else is here yet";
+}
+
+/** The Join button: there is somebody to join, or you are the first. */
+export const joinLabel = (viewers: RoomViewer[], selfId: string) =>
+  others(viewers, selfId).some((v) => v.status !== "lobby") ? "Join them" : "Join";
 
 /** The status ring's meaning, for screen readers and the avatar's tooltip. */
 export const statusLabel = (s: RoomViewer["status"]) =>
@@ -90,14 +101,18 @@ export function syncLine(drift: number | null, rate: number): string {
   return `sync    drift ${drift < 0 ? "-" : "+"}${Math.abs(drift).toFixed(2)} s, rate ×${rate.toFixed(2)}`;
 }
 
-/** The menu's audio choice: "eng · AC3 5.1 · Commentary". */
+/** A track's own title, unless it only repeats the language. */
+const ownTitle = (t: { title: string | null; lang: string | null }) => (t.title && !namesLanguage(t.title, t.lang) ? t.title : null);
+
+/** The menu's audio choice: "English · AC3 5.1 · Commentary". */
 export function audioChoice(a: AudioTrack): string {
-  return [a.lang ?? "und", `${a.codec.toUpperCase()} ${channelLabel(a.channels)}`, a.title].filter(Boolean).join(" · ");
+  return [languageName(a.lang), `${a.codec.toUpperCase()} ${channelLabel(a.channels)}`, ownTitle(a)].filter(Boolean).join(" · ");
 }
 
-/** The menu's subtitle choice: "fra · forced · Signs". */
+/** The menu's subtitle choice: "French · forced · Signs". */
 export function subtitleChoice(s: SubtitleTrack): string {
-  return [s.lang ?? "und", s.forced ? "forced" : "", s.title].filter(Boolean).join(" · ");
+  const from = s.kind === "sidecar" ? "separate file" : ownTitle(s);
+  return [languageName(s.lang), s.forced ? "forced" : "", from].filter(Boolean).join(" · ");
 }
 
 export { SONG_BUSY, SONG_MISS, SONG_UNAVAILABLE } from "./song-text.ts";

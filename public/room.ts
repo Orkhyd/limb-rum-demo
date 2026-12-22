@@ -1,8 +1,10 @@
 // The watch room page (/w/<id>): the film fills the window, the server's clock decides where everyone is, and the
 // interface only steps forward to explain something. Glue only: the sync maths is in sync.ts, the words in
 // room-text.ts, the player in player.ts. Everything a guest typed (display names) reaches the DOM as text.
-import type { QualityId, RoomClientMsg, RoomInfo, RoomServerMsg, RoomStateMsg, RoomViewer, Song } from "../src/types.ts";
+import type { QualityId, RoomClientMsg, RoomInfo, RoomPerson, RoomServerMsg, RoomStateMsg, RoomViewer, Song } from "../src/types.ts";
 import { bufferAhead, type DiagEvent, diagnosticsLines, pushEvent } from "./diagnostics.ts";
+import { createMarkBoard } from "./marks.ts";
+import { createPeople } from "./people.ts";
 import { audioRenditionFor, createPlayer, type LoadOpts, type PlayerUrls } from "./player.ts";
 import {
   audioChoice,
@@ -10,6 +12,7 @@ import {
   catchingUp,
   fmtClock,
   hereLine,
+  joinLabel,
   joinStatus,
   markedCaption,
   SERVER_BUSY,
@@ -21,7 +24,7 @@ import {
   syncLine,
 } from "./room-text.ts";
 import { coverArtUrl, listenUrl, SONG_LISTENING, songSummary } from "./song-text.ts";
-import { createSubtitleTrack } from "./subtitle-track.ts";
+import { createSubtitleTrack, lineAbove } from "./subtitle-track.ts";
 import {
   CHASE_LIMIT,
   clockOffset,
@@ -40,6 +43,7 @@ import {
   streamReach,
   viewerStatus,
 } from "./sync.ts";
+import { languageName } from "./tracks.ts";
 import { isTransient } from "./ui.ts";
 
 export type RoomOptions = {
@@ -103,8 +107,12 @@ const SONG_BAR_MS = 60_000;
 const SONG_STATUS_MS = 8_000;
 const STREAM_FAILED = "The lower-quality stream failed";
 const AUDIO_MISSING_NOTE = "This lower-quality stream doesn't carry your audio track";
-/** Subtitle cues sit this many lines from the bottom while the controls show, so the seek bar never covers them. */
-const CUE_LINE_UP = -4;
+/** Held upright (or a narrow window beside Discord), the film sits on top and the controls below it: see room.css. */
+const STACKED = "(max-width: 760px) and (orientation: portrait)";
+/** How often the picture behind the Join card catches up with a playing room (the server moves it in steps this long). */
+const STILL_EVERY_MS = 30_000;
+/** Cues due this soon get their place before they show: Chromium ignores a line written while it is putting the cue up. */
+const CUE_AHEAD_S = 10;
 /** HTMLMediaElement.readyState: the frame at the playhead is decoded; and enough to play on from it. */
 const HAVE_CURRENT_DATA = 2;
 const HAVE_FUTURE_DATA = 3;
@@ -133,6 +141,7 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
   video.preservesPitch = false;
   (video as HTMLVideoElement & { webkitPreservesPitch?: boolean }).webkitPreservesPitch = false;
   const stage = $("stage");
+  const stillEl = $<HTMLImageElement>("still");
   const joinEl = $("join");
   const joinBtn = $<HTMLButtonElement>("joinBtn");
   const avatarsEl = $("avatars");
@@ -145,16 +154,14 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
   const markBtn = $<HTMLButtonElement>("markBtn");
   const songBtn = $<HTMLButtonElement>("songBtn");
   const songBarEl = $("songBar");
-  const markedChip = $("markedChip");
   const jumpChip = $("jumpChip");
-  const markedSay = $("markedSay");
   const nowEl = $("now");
   const totalEl = $("total");
   const muteBtn = $<HTMLButtonElement>("muteBtn");
   const volumeEl = $<HTMLInputElement>("volume");
-  const menuBtn = $<HTMLButtonElement>("menuBtn");
   const menuEl = $("menu");
   const qualityList = $("qualityList");
+  const menuParts = [...controlsEl.querySelectorAll<HTMLButtonElement>("button[data-part]")];
   const ownAudio = $<HTMLInputElement>("ownAudio");
   const audioHint = $("audioHint");
   const fsBtn = $<HTMLButtonElement>("fsBtn");
@@ -232,6 +239,7 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
   let lastMuteAt = Number.NEGATIVE_INFINITY;
   /** The viewer picked a subtitle track (or Off) themselves: the film's default no longer applies. */
   let subsPicked = false;
+  let stillUrl = "";
 
   const timers = {
     tick: 0,
@@ -248,6 +256,7 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
     marked: 0,
     markPop: 0,
     jump: 0,
+    still: 0,
   };
   const clearTimers = () => {
     for (const k of Object.keys(timers) as (keyof typeof timers)[]) {
@@ -301,6 +310,42 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
     (msg, error) => showNote(msg, error),
     () => player.offset(),
   );
+  const faces = createPeople(() => selfId);
+  const board = createMarkBoard(
+    { controls: controlsEl, pins: $("pins"), tip: $("markedChip"), say: $("markedSay"), list: $("momentList"), none: $("momentsNone") },
+    { selfId: () => selfId, duration: () => info?.duration ?? 0, face: faces.face, colour: faces.colour, said: subs.said },
+  );
+  async function showSubtitles(url: string | null) {
+    await subs.show(url);
+    board.render();
+  }
+
+  // ───────────── the picture before the film's own ─────────────
+  /** The film at the room's moment, behind the Join card. Without one (an old film, a busy box) the lobby is black. */
+  async function loadStill() {
+    const res = await fetch(`${base}/still`).catch(() => null);
+    if (!res?.ok) return;
+    const url = URL.createObjectURL(await res.blob());
+    if (joined || ended || stopped) {
+      URL.revokeObjectURL(url);
+      return;
+    }
+    if (stillUrl) URL.revokeObjectURL(stillUrl);
+    stillUrl = url;
+    stillEl.src = url;
+    stillEl.hidden = false;
+  }
+  function dropStill() {
+    stillEl.hidden = true;
+    stillEl.removeAttribute("src");
+    if (stillUrl) URL.revokeObjectURL(stillUrl);
+    stillUrl = "";
+  }
+  /** The film's shape: the corners hug the picture, and the stacked layout gives it exactly its own height. */
+  function setShape(w: number, h: number) {
+    if (w > 0 && h > 0) document.documentElement.style.setProperty("--film-ar", (w / h).toFixed(4));
+  }
+  video.addEventListener("resize", () => setShape(video.videoWidth, video.videoHeight), on);
 
   /** Where this viewer's stream ends, seen from movie time `t`: everything for a file or a finished remux, nothing
    *  before the start of a lower-quality stream. */
@@ -422,6 +467,7 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
     const playing = tracks[audioRenditionFor(tracks, audioIdx)];
     if (playing === undefined || playing === audioIdx) return;
     for (const r of $("audioList").querySelectorAll<HTMLInputElement>("input")) r.checked = r.value === String(playing);
+    renderPicks();
     showNote(AUDIO_MISSING_NOTE, false, 8000);
   }
 
@@ -492,6 +538,9 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
     renderTime();
     applyCueLines();
     subs.retime();
+    // Joined with the picture from the lobby still up: it goes once the film shows the room's moment. Its own frame is
+    // enough, whatever else the browser says it has: the picture must never stay over a film that plays.
+    if (!stillEl.hidden && following && !video.seeking && video.readyState >= HAVE_CURRENT_DATA) dropStill();
   }
 
   /** A lower-quality stream starts mid-film and runs ahead slowly: when the room jumps where it will not reach soon,
@@ -628,8 +677,9 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
     jumpChip.classList.remove("is-on");
     renderTime();
   }
-  /** The sum so far, over the row's middle like a mark's confirmation; replayed on each press. */
+  /** The sum so far, over the knob; replayed on each press. */
   function showJumpChip(by: number) {
+    jumpChip.style.setProperty("--at", ((pendingJump?.target ?? 0) / (info?.duration || 1)).toFixed(5));
     jumpChip.textContent = `${by < 0 ? "\u2212" : "+"}${Math.round(Math.abs(by))}s`;
     jumpChip.classList.remove("is-on");
     void jumpChip.offsetWidth;
@@ -667,7 +717,7 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
     if (!send({ type: "song", position })) return;
     songPending = position;
     songPressedAt = Date.now();
-    // The lookup's own states live in the control row's song card only: a caption up the screen pulled the eye off
+    // The lookup's own states live in the controls' song card only: a caption up the screen pulled the eye off
     // the transport (and, in full screen on a phone, landed mid-picture).
     showSongStatus(SONG_LISTENING, { listening: true });
     showControls();
@@ -803,9 +853,10 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
         burst++;
         ping();
       }
-    } else if (m.type === "marked") {
-      showMarked(markedCaption(m, selfId), m.by.id === selfId);
-      // The confirmation sits in the control row: bring it up (it fades again as usual).
+    } else if (m.type === "marks") board.set(m.marks);
+    else if (m.type === "marked") {
+      showMarked(m);
+      // The confirmation sits on the film's line: bring it up (it fades again as usual).
       if (joined) showControls();
     } else if (m.type === "song") {
       onSong(m);
@@ -858,21 +909,13 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
     }
   }
 
-  /** A mark's confirmation, in the control row by the flag rather than a pill over the picture (on a phone held
-   *  sideways that landed on someone's face). It slides in over the row's middle, song card included, for captionMs,
-   *  then fades; the class is toggled off and on so a second mark replays the animation. Own marks also pop the flag. */
-  function showMarked(text: string, own: boolean) {
+  /** A mark drops its pin on the film's line, with the confirmation beside it for captionMs, rather than a pill over the
+   *  picture (on a phone held sideways that landed on someone's face). Own marks also pop the button's flag. */
+  function showMarked(m: { by: RoomPerson; position: number }) {
     clearTimeout(timers.marked);
-    markedChip.textContent = text;
-    markedSay.textContent = text;
-    markedChip.classList.remove("is-on");
-    void markedChip.offsetWidth;
-    markedChip.classList.add("is-on");
-    timers.marked = window.setTimeout(() => {
-      markedChip.classList.remove("is-on");
-      markedSay.textContent = "";
-    }, captionMs);
-    if (!own) return;
+    board.add({ by: m.by, position: m.position }, markedCaption(m, selfId));
+    timers.marked = window.setTimeout(board.hideTip, captionMs);
+    if (m.by.id !== selfId) return;
     clearTimeout(timers.markPop);
     markBtn.classList.remove("is-marked");
     void markBtn.offsetWidth;
@@ -1058,32 +1101,23 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
     avatarsEl.replaceChildren(
       ...people.map((v) => {
         const li = document.createElement("li");
-        li.className = `avatar ${v.status}`;
-        const label = `${v.name}, ${statusLabel(v.status)}`;
-        li.title = label;
-        if (v.avatarUrl && /^https:\/\//.test(v.avatarUrl)) {
-          const img = document.createElement("img");
-          img.src = v.avatarUrl;
-          img.alt = "";
-          img.referrerPolicy = "no-referrer";
-          li.append(img);
-        } else {
-          const initial = document.createElement("span");
-          initial.className = "initial";
-          initial.setAttribute("aria-hidden", "true");
-          initial.textContent =
-            [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(v.name)][0]?.segment.toUpperCase() ?? "?";
-          li.append(initial);
-        }
+        li.className = `person ${v.status}`;
+        li.title = `${v.name}, ${statusLabel(v.status)}`;
+        const name = document.createElement("span");
+        name.className = "person-name";
+        name.textContent = v.id === selfId ? "You" : v.name;
         const sr = document.createElement("span");
         sr.className = "sr";
-        sr.textContent = label;
-        li.append(sr);
+        sr.textContent = `, ${statusLabel(v.status)}`;
+        li.append(faces.face(v), name, sr);
         return li;
       }),
     );
+    // Past a few people the names would push the title out: faces only, each with its name on hover.
+    avatarsEl.classList.toggle("is-many", people.length > 4);
     catchingEl.textContent = catchingUp(people, selfId) ?? "";
     $("joinWho").textContent = hereLine(people, selfId);
+    if (info) joinBtn.textContent = joinLabel(people, selfId);
   }
 
   function renderPlay() {
@@ -1145,17 +1179,33 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
   }
 
   function applyCueLines() {
-    const up = controlsUp();
+    // Stacked, the controls are below the film: the lines stay at its foot.
+    const up = controlsUp() && !stackedQ?.matches;
+    const film = stage.getBoundingClientRect();
+    // The pins stand on the line, faces and all.
+    const covered =
+      film.bottom -
+      Math.min($("line").getBoundingClientRect().top, $("pins").firstElementChild?.getBoundingClientRect().top ?? film.bottom);
     for (const track of Array.from(video.textTracks ?? [])) {
       if (track.mode !== "showing") continue;
-      for (const cue of Array.from(track.activeCues ?? [])) {
+      for (const cue of Array.from(track.cues ?? [])) {
+        if (cue.endTime < video.currentTime || cue.startTime > video.currentTime + CUE_AHEAD_S) continue;
+        if (!("line" in cue)) continue;
+        const c = cue as VTTCue;
         // Only on a change: this runs every tick, and each write makes the browser lay the cue out again.
-        const line = up ? CUE_LINE_UP : "auto";
-        if ("line" in cue && (cue as VTTCue).line !== line) (cue as VTTCue).line = line;
+        const line = up ? lineAbove(covered, film.height, c.text.split("\n").length) : "auto";
+        if (c.line !== line) c.line = line;
       }
     }
   }
-  video.textTracks?.addEventListener?.("addtrack", (e) => (e as TrackEvent).track?.addEventListener("cuechange", applyCueLines), on);
+  video.textTracks?.addEventListener?.(
+    "addtrack",
+    (e) => {
+      // A frame later: see CUE_AHEAD_S.
+      (e as TrackEvent).track?.addEventListener("cuechange", () => requestAnimationFrame(applyCueLines));
+    },
+    on,
+  );
 
   document.addEventListener(
     "pointermove",
@@ -1339,6 +1389,7 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
   const coarseQ = media("(pointer: coarse)");
   const portraitQ = media("(orientation: portrait)");
   const shortQ = media("(max-height: 500px)");
+  const stackedQ = media(STACKED);
   const isPhone = () => !!coarseQ?.matches && (!!portraitQ?.matches || !!shortQ?.matches);
   type Lockable = { lock?: (o: string) => Promise<void>; unlock?: () => void };
   const orientation = () => (screen as Screen & { orientation?: Lockable }).orientation;
@@ -1385,7 +1436,18 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
   window.addEventListener("orientationchange", renderRotate, on);
   window.addEventListener("resize", renderRotate, on);
 
-  // ───────────── audio and subtitles menu ─────────────
+  // ───────────── audio, subtitles and quality ─────────────
+  /** The three buttons say what is on: "Audio French", "Subtitles English", "Quality 1080p". */
+  function renderPicks() {
+    if (!info) return;
+    const subsKey = $("subList").querySelector<HTMLInputElement>("input:checked")?.value;
+    const audio = info.audio.find((a) => String(a.index) === $("audioList").querySelector<HTMLInputElement>("input:checked")?.value);
+    const sub = info.subtitles.find((s) => s.key === subsKey);
+    $("audioNow").textContent = audio ? languageName(audio.lang) : "";
+    $("subsNow").textContent = sub ? languageName(sub.lang) : "Off";
+    $("qualityNow").textContent = info.qualities.find((q) => q.id === quality)?.label ?? "Original";
+    for (const b of menuParts) b.title = (b.textContent ?? "").replace(/\s+/g, " ").trim();
+  }
   function fillMenu(m: RoomInfo) {
     const choice = (name: string, value: string, label: string, checked: boolean) => {
       const row = document.createElement("label");
@@ -1401,14 +1463,9 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
       row.append(input, text);
       return row;
     };
-    // Quality first: it is the one a viewer on a slow connection comes looking for.
-    $("qualityBox").hidden = m.qualities.length === 0;
-    if (m.qualities.length) {
-      const label = "Quality, audio and subtitles";
-      menuBtn.setAttribute("aria-label", label);
-      menuBtn.title = label;
-      menuEl.setAttribute("aria-label", label);
-    }
+    // Nothing to choose from: no button (one audio track plays anyway).
+    $("qualityBtn").hidden = m.qualities.length === 0;
+    $("audioBtn").hidden = m.audio.length < 2;
     quality = savedQuality(m);
     qualityList.replaceChildren(
       choice("quality", ORIGINAL, "Original", quality === null),
@@ -1423,7 +1480,8 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
       choice("subs", "", "Off", !subsOn),
       ...m.subtitles.map((s) => choice("subs", s.key, subtitleChoice(s), s.key === subsOn)),
     );
-    if (subsOn) void subs.show(subsUrl(subsOn));
+    if (subsOn) void showSubtitles(subsUrl(subsOn));
+    renderPicks();
   }
 
   /** The server's default (English for a film in neither English nor French), if this film's list has it. */
@@ -1476,6 +1534,7 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
   /** The menu shows the stream actually playing (or about to). */
   function renderQuality() {
     for (const r of qualityList.querySelectorAll<HTMLInputElement>("input")) r.checked = r.value === (quality ?? ORIGINAL);
+    renderPicks();
   }
 
   /** Plays track `index` (a reload at the room position, as any audio switch) and shows it selected. */
@@ -1483,6 +1542,7 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
     if (index === audioIdx) return;
     audioIdx = index;
     for (const r of $("audioList").querySelectorAll<HTMLInputElement>("input")) r.checked = r.value === String(index);
+    renderPicks();
     if (joined) void loadPlayer();
   }
 
@@ -1509,25 +1569,34 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
         }
       } else if (input.name === "subs") {
         subsPicked = true;
-        void subs.show(input.value ? subsUrl(input.value) : null);
+        void showSubtitles(input.value ? subsUrl(input.value) : null);
       }
+      renderPicks();
     },
     on,
   );
 
-  function setMenu(open: boolean) {
-    if (open === !menuEl.hidden) return;
-    menuEl.hidden = !open;
-    menuBtn.setAttribute("aria-expanded", String(open));
+  /** The button whose panel is open, else null. */
+  let menuFrom: HTMLButtonElement | null = null;
+  /** One panel, showing the part its button is for, right above it. */
+  function setMenu(from: HTMLButtonElement | null) {
+    if (from === menuFrom) return;
+    menuFrom = from;
+    menuEl.hidden = !from;
+    for (const b of menuParts) b.setAttribute("aria-expanded", String(b === from));
+    for (const box of menuEl.querySelectorAll<HTMLElement>("fieldset")) box.hidden = box.dataset.part !== from?.dataset.part;
     showControls();
-    if (open) menuEl.querySelector<HTMLInputElement>("input:checked")?.focus();
+    if (!from) return;
+    menuEl.setAttribute("aria-label", from.querySelector(".word")?.textContent ?? "");
+    menuEl.style.setProperty("--menu-right", `${Math.max(16, window.innerWidth - from.getBoundingClientRect().right)}px`);
+    menuEl.querySelector<HTMLInputElement>("fieldset:not([hidden]) input:checked")?.focus();
   }
-  menuBtn.addEventListener("click", () => setMenu(menuEl.hidden), on);
+  for (const b of menuParts) b.addEventListener("click", () => setMenu(menuFrom === b ? null : b), on);
   document.addEventListener(
     "pointerdown",
     (e) => {
       const t = e.target as Node;
-      if (!menuEl.hidden && !menuEl.contains(t) && !menuBtn.contains(t)) setMenu(false);
+      if (menuFrom && !menuEl.contains(t) && !menuFrom.contains(t)) setMenu(null);
     },
     on,
   );
@@ -1609,15 +1678,17 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
   window.addEventListener(
     "keydown",
     (e) => {
+      body.classList.remove("no-keys");
       if (ended) return;
       // Any key means someone is at the keyboard: the light comes up first, so the focus ring is never left in the
       // dark (WCAG 2.4.7) and Tab lands on a visible control (faded controls are out of the tab order).
       if (joined) showControls();
       if (e.key === "Escape") {
         if (!helpEl.hidden) setHelp(false);
-        else if (!menuEl.hidden) {
-          setMenu(false);
-          menuBtn.focus();
+        else if (menuFrom) {
+          const back = menuFrom;
+          setMenu(null);
+          back.focus();
         }
         return;
       }
@@ -1662,6 +1733,8 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
     joined = true;
     send({ type: "joined" }); // starts the visit; before this the server only knows a page is open
     body.classList.remove("lobby");
+    clearInterval(timers.still);
+    controlsEl.removeAttribute("inert");
     joinEl.hidden = true;
     playBtn.focus();
     showControls();
@@ -1690,6 +1763,7 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
     socket = null;
     player.teardown();
     subs.clear();
+    dropStill();
     body.classList.remove("idle");
     body.classList.add("is-ended");
     // Nothing behind the ended view stays reachable: it has nothing to click.
@@ -1714,6 +1788,7 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
     socket = null;
     player.teardown();
     subs.clear();
+    dropStill();
   }
 
   // ───────────── boot ─────────────
@@ -1736,8 +1811,10 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
   selfId = m.you.id;
   document.title = `${m.title} · Watch room`;
   $("title").textContent = m.title;
-  $("bandTitle").textContent = m.year ? `${m.title} (${m.year})` : m.title;
-  $("year").textContent = m.year ? String(m.year) : "";
+  const bandTitle = document.createElement("b");
+  bandTitle.textContent = m.title;
+  $("bandTitle").replaceChildren(bandTitle, m.year ? ` ${m.year}` : "");
+  setShape(m.video.width, m.video.height);
   seekEl.max = String(m.duration);
   fillMenu(m);
   renderSeek();
@@ -1746,6 +1823,10 @@ export async function startRoom(opts: RoomOptions = {}): Promise<{ stop(): void 
   joinBtn.disabled = false;
   joinBtn.focus();
   connect();
+  void loadStill();
+  timers.still = window.setInterval(() => {
+    if (meantToPlay(room)) void loadStill();
+  }, STILL_EVERY_MS);
   timers.tick = window.setInterval(tick, TICK_MS);
   tick();
   return { stop };

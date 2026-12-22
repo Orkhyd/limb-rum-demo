@@ -34,7 +34,7 @@
     <header class="topbar">
       <div class="brand"><span class="name">limb<span class="dash">-</span>rum</span></div>
       <span class="lib-count" id="libCount"></span>
-      <button type="button" id="rescanBtn" class="ghost small" title="Scan the movie folder for new files">Rescan</button>
+      <button type="button" id="rescanBtn" class="ghost" title="Scan the movie folder for new files">Rescan</button>
       <button type="button" id="themeBtn" class="ghost" aria-pressed="false">Rose</button>
     </header>
 
@@ -43,7 +43,8 @@
         Watch rooms are disabled: set <code>ROOM_TICKET_SECRET</code> in the environment and restart limb-rum.
       </p>
 
-      <section class="card" aria-labelledby="startTitle">
+      <section class="start" aria-labelledby="startTitle">
+        <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <h1 id="startTitle">Start a watch party</h1>
         <p class="lead">Everyone plays the original file in sync. Friends join through an invite link with their Discord login.</p>
         <div class="picker">
@@ -51,11 +52,12 @@
             <input
               id="q"
               type="search"
-              placeholder="Search movies…  (Ctrl+K)"
+              placeholder="Search movies…"
               autocomplete="off"
               spellcheck="false"
               role="combobox"
               aria-label="Search movies"
+              title="Ctrl+K"
               aria-autocomplete="list"
               aria-controls="results"
               aria-expanded="false"

@@ -15,44 +15,68 @@ function coverSvg(bg: string, fg: string, glyph: string): string {
 
 const NOCTURNE_EN_VTT = `WEBVTT
 
-00:00:01.200 --> 00:00:05.800
-Platform nine stays empty after midnight.
+00:00:01.200 --> 00:00:04.000
+The last train doesn't stop here.
 
-00:00:06.500 --> 00:00:11.800
-Only the sodium lamps keep counting the seconds.
+00:00:05.000 --> 00:00:07.200
+It did once.
 
-00:00:14.800 --> 00:00:20.400
-The last express always arrives three frames late.
+00:00:09.600 --> 00:00:11.400
+What time do you have?
 
-00:00:21.500 --> 00:00:27.200
-If you miss the green signal, you wait until morning.
+00:00:12.200 --> 00:00:15.600
+Nine past nine. It's always nine past nine.
 
-00:00:29.000 --> 00:00:35.000
-Signal cleared. Doors closing along the corridor.
+00:00:18.200 --> 00:00:21.000
+If I get on, I won't come back.
 
-00:00:36.200 --> 00:00:40.800
-Nocturne at Station 9 — Reel 01.
+00:00:22.400 --> 00:00:24.600
+Then leave the suitcase.
+
+00:00:28.000 --> 00:00:30.600
+You said the sea was two hours away.
+
+00:00:31.600 --> 00:00:34.200
+It was. Before the tide changed.
+
+00:00:36.000 --> 00:00:38.400
+Station nine. End of the line.
+
+00:00:39.400 --> 00:00:41.200
+Mind the gap.
 `;
 
 const NOCTURNE_FR_VTT = `WEBVTT
 
-00:00:01.200 --> 00:00:05.800
-Le quai numéro neuf reste vide après minuit.
+00:00:01.200 --> 00:00:04.000
+Le dernier train ne s'arrête pas ici.
 
-00:00:06.500 --> 00:00:11.800
-Seules les lampes au sodium comptent encore les secondes.
+00:00:05.000 --> 00:00:07.200
+Il l'a fait une fois.
 
-00:00:14.800 --> 00:00:20.400
-Le dernier express arrive toujours trois images en retard.
+00:00:09.600 --> 00:00:11.400
+Vous avez quelle heure ?
 
-00:00:21.500 --> 00:00:27.200
-Si tu rates le feu vert, tu attends jusqu'au matin.
+00:00:12.200 --> 00:00:15.600
+Neuf heures neuf. Il est toujours neuf heures neuf.
 
-00:00:29.000 --> 00:00:35.000
-Voie libre. Fermeture des portes le long du couloir.
+00:00:18.200 --> 00:00:21.000
+Si je monte, je ne reviendrai pas.
 
-00:00:36.200 --> 00:00:40.800
-Nocturne at Station 9 — Bobine 01.
+00:00:22.400 --> 00:00:24.600
+Alors laisse la valise.
+
+00:00:28.000 --> 00:00:30.600
+Tu disais que la mer était à deux heures.
+
+00:00:31.600 --> 00:00:34.200
+C'était vrai. Avant que la marée tourne.
+
+00:00:36.000 --> 00:00:38.400
+Gare neuf. Terminus.
+
+00:00:39.400 --> 00:00:41.200
+Attention à la marche.
 `;
 
 const SOLEIL_FR_VTT = `WEBVTT
@@ -149,8 +173,8 @@ export const DEMO_FILMS: readonly DemoFilm[] = [
         codec: "h264",
         profile: "Main",
         pixFmt: "yuv420p",
-        width: 960,
-        height: 540,
+        width: 1280,
+        height: 536,
         fps: 24,
         bitDepth: 8,
         hdr: false,
@@ -176,7 +200,7 @@ export const DEMO_FILMS: readonly DemoFilm[] = [
       ],
       direct: true,
       originalLang: "en",
-      defaultSubtitle: null,
+      defaultSubtitle: "e2",
     },
     ext: "mp4",
     mediaPath: "/media/nocturne-station-9.mp4",
@@ -369,10 +393,4 @@ export function findSongAt(movieId: string, position: number): Song | null {
   const film = FILM_BY_ID.get(movieId);
   if (!film) return null;
   return film.songs.find((s) => position >= s.start && position <= s.end) ?? film.songs[0] ?? null;
-}
-
-export function avatarSvg(name: string, bg: string, fg: string): string {
-  const initial = (name.trim()[0] ?? "V").toUpperCase();
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="${bg}"/><text x="32" y="42" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="28" fill="${fg}">${initial}</text></svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }

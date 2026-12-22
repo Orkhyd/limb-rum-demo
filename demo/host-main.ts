@@ -2,7 +2,7 @@ import { startHost } from "../public/host.ts";
 import { createDemoBackend, DEFAULT_ROOM_ID, prepareDemoDb } from "./backend.ts";
 import { startDemo } from "./kit/index.ts";
 
-const STORAGE_KEY = "limb-rum-demo:db:v1";
+const STORAGE_KEY = "limb-rum-demo:db:v2";
 
 await startDemo({
   storageKey: STORAGE_KEY,

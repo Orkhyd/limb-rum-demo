@@ -2,9 +2,10 @@ import { startRoom } from "../public/room.ts";
 import { createDemoBackend, DEFAULT_ROOM_ID, getRoomRow, prepareDemoDb } from "./backend.ts";
 import { FILM_BY_ID } from "./catalog.ts";
 import { createDbStore, installFetchBridge, startDemo } from "./kit/index.ts";
+import { demoStill } from "./stills.ts";
 import { installRoomWebSocketBridge } from "./ws-bridge.ts";
 
-const STORAGE_KEY = "limb-rum-demo:db:v1";
+const STORAGE_KEY = "limb-rum-demo:db:v2";
 
 function ensureRoomPath(): string {
   const parts = location.pathname.split("/").filter(Boolean);
@@ -69,6 +70,10 @@ function enhanceBanner(roomId: string): void {
   } else {
     banner.append(hostLink, secondBtn);
   }
+
+  const fit = () => document.documentElement.style.setProperty("--demo-h", `${banner.offsetHeight}px`);
+  fit();
+  new ResizeObserver(fit).observe(banner);
 }
 
 const roomId = ensureRoomPath();
@@ -80,7 +85,7 @@ const runtime = await startDemo({
   createHandler: (db) => createDemoBackend(db),
 });
 
-const roomApiHandler = createDemoBackend(runtime.db);
+const roomApiHandler = createDemoBackend(runtime.db, { still: demoStill });
 installFetchBridge(roomApiHandler, { prefix: "/w/" });
 
 const store = createDbStore(STORAGE_KEY);

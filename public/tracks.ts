@@ -6,6 +6,34 @@ export const channelLabel = (n: number) => (n === 1 ? "mono" : n === 2 ? "stereo
 
 const CODEC_NAMES: Record<string, string> = { hdmv_pgs_subtitle: "PGS", dvd_subtitle: "VobSub", subrip: "SRT" };
 
+const LANGUAGES = new Intl.DisplayNames(["en"], { type: "language" });
+
+/** "eng" → "English". What the file has when it is no language code, "Unnamed" when it has nothing. */
+export function languageName(code: string | null) {
+  if (!code || code === "und") return "Unnamed";
+  try {
+    return LANGUAGES.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/** MKV's older language codes, which Intl can't name in their own language. */
+const MODERN_CODES: Record<string, string> = { fre: "fr", ger: "de", dut: "nl", cze: "cs", gre: "el", rum: "ro", slo: "sk", chi: "zh" };
+
+/** Many files title a track with its own language ("Français"): said once is enough. */
+export function namesLanguage(title: string, code: string | null) {
+  if (!code) return false;
+  const t = title.toLowerCase();
+  try {
+    const modern = MODERN_CODES[code] ?? code;
+    const own = new Intl.DisplayNames([modern], { type: "language" }).of(modern);
+    return t === languageName(code).toLowerCase() || t === own?.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
 /** "fr · SRT · forced · file · …fr.hi.srt", already HTML-escaped. */
 export function subtitleLabel(s: SubtitleTrack) {
   const codec = CODEC_NAMES[s.codec] ?? s.codec.toUpperCase();
