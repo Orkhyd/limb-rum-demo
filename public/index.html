@@ -34,8 +34,11 @@
     <header class="topbar">
       <div class="brand"><span class="name">limb<span class="dash">-</span>rum</span></div>
       <span class="lib-count" id="libCount"></span>
-      <button type="button" id="rescanBtn" class="ghost" title="Scan the movie folder for new files">Rescan</button>
-      <button type="button" id="themeBtn" class="ghost" aria-pressed="false">Rose</button>
+      <button type="button" id="rescanBtn" class="ghost" title="Scan the movie folder for new files">Rescan library</button>
+      <button type="button" id="themeBtn" class="ghost theme" aria-label="Light theme">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" /></svg>
+        <span class="word" aria-hidden="true">Light theme</span>
+      </button>
     </header>
 
     <main class="shell">
@@ -43,10 +46,14 @@
         Watch rooms are disabled: set <code>ROOM_TICKET_SECRET</code> in the environment and restart limb-rum.
       </p>
 
-      <section class="start" aria-labelledby="startTitle">
+      <p class="notice" id="lostNote" role="alert" hidden>limb-rum does not answer. Trying again…</p>
+
+      <section class="start" id="start" aria-labelledby="startTitle">
+        <!-- The picked film's own picture, held by the corners. -->
+        <img class="still" id="still" alt="" />
         <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <h1 id="startTitle">Start a watch party</h1>
-        <p class="lead">Everyone plays the original file in sync. Friends join through an invite link with their Discord login.</p>
+        <p class="lead">Everyone sees the same moment, in the film's own quality. Friends join through an invite link with their Discord login.</p>
         <div class="picker">
           <div class="search" id="search">
             <input
@@ -66,15 +73,24 @@
           </div>
           <button type="button" id="startBtn" class="primary" disabled>Start room</button>
         </div>
-        <p class="picked" id="picked" hidden></p>
+        <p class="picked" id="picked" role="status"></p>
       </section>
 
       <section class="rooms-section" aria-labelledby="roomsTitle">
-        <h2 id="roomsTitle">Open rooms</h2>
+        <h2 id="roomsTitle" tabindex="-1">Open rooms</h2>
         <p class="empty-rooms" id="emptyRooms">No watch rooms open right now. Pick a film above to start one.</p>
         <ul class="room-list" id="roomList"></ul>
       </section>
     </main>
+
+    <dialog class="ask" id="endDialog" aria-labelledby="endTitle" aria-describedby="endText">
+      <h2 id="endTitle">End the room?</h2>
+      <p id="endText"></p>
+      <div class="ask-do">
+        <button type="button" class="ghost" id="endNo" autofocus>Keep it open</button>
+        <button type="button" class="primary small danger" id="endYes">End room</button>
+      </div>
+    </dialog>
 
     <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
     <script type="module" src="./host-main.ts"></script>

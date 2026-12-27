@@ -129,7 +129,7 @@ export function outsideStream(s: Stream, t: number): boolean {
 }
 
 /** How long the room stays outside a viewer's stream before the page asks for one at the room's position: a jump
- *  back and forth, or a seek the viewer is about to follow up, does not start an encode on the iGPU. Short: ±10 s
+ *  back and forth, or a seek the viewer is about to follow up, does not start a stream for nothing. Short: ±10 s
  *  presses are already gathered into one seek (JUMP_DEBOUNCE_MS in room.ts) and a seek-bar drag sends one on release,
  *  so 2 s only added to every skip's wait. */
-export const OUTSIDE_MS = 800;
+export const OUTSIDE_MS = 400;

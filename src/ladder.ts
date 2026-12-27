@@ -9,6 +9,15 @@ export const LADDER: readonly Quality[] = [
   { id: "720p", maxHeight: 720, kbps: 2000 },
 ];
 
+/** What an encode needs of a version. */
+export type Rung = Pick<Quality, "maxHeight" | "kbps">;
+
+/** Only made ahead (src/light.ts): for connections the others are too heavy for. */
+const SMALLEST: Rung = { maxHeight: 480, kbps: 900 };
+
+/** The versions made ahead for a film: those a room can ask for, and the smallest. The iGPU is there, or none is made. */
+export const preparedLadder = (info: Pick<MovieInfo, "bitrate" | "video">): Rung[] => [...streamQualities(info, true), SMALLEST];
+
 /**
  * A version is worth offering only when it is clearly smaller than the original: at most 60 % of its bitrate.
  *
@@ -26,6 +35,20 @@ export function qualityOptions(info: Pick<MovieInfo, "bitrate" | "video">, gpu: 
     // A film no taller than the cap would only be re-encoded at the same size.
     (q) => q.kbps <= WORTH_IT * info.bitrate && (q.maxHeight < 1080 || info.video.height > 720),
   );
+}
+
+/**
+ * The version for a browser that cannot play a film too light for `qualityOptions`, null when it has some. Not a choice
+ * for the others: it saves them nothing. Unlike COMPAT, which always converts from 0:00, it starts where the room is.
+ */
+export function standIn(info: Pick<MovieInfo, "bitrate" | "video">, gpu: boolean): Quality | null {
+  return gpu && qualityOptions(info, gpu).length === 0 ? (LADDER.find((q) => q.id === "720p") ?? null) : null;
+}
+
+/** What a room may ask a stream of: the offered qualities, else the stand-in. */
+export function streamQualities(info: Pick<MovieInfo, "bitrate" | "video">, gpu: boolean): Quality[] {
+  const instead = standIn(info, gpu);
+  return instead ? [instead] : qualityOptions(info, gpu);
 }
 
 /**

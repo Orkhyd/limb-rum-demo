@@ -8,11 +8,6 @@ export type DemoFilm = {
   songs: Song[];
 };
 
-function coverSvg(bg: string, fg: string, glyph: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" rx="12" fill="${bg}"/><circle cx="48" cy="48" r="30" fill="none" stroke="${fg}" stroke-width="2" opacity="0.55"/><circle cx="48" cy="48" r="8" fill="${fg}" opacity="0.85"/><text x="48" y="84" text-anchor="middle" font-family="monospace" font-size="11" fill="${fg}">${glyph}</text></svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
-
 const NOCTURNE_EN_VTT = `WEBVTT
 
 00:00:01.200 --> 00:00:04.000
@@ -193,6 +188,7 @@ export const DEMO_FILMS: readonly DemoFilm[] = [
           webPlayable: true,
           original: true,
         },
+        { index: 2, codec: "aac", lang: "zxx", channels: 2, title: "Platform rain", default: false, webPlayable: true },
       ],
       subtitles: [
         { key: "e2", kind: "embedded", codec: "webvtt", lang: "eng", title: "English", forced: false, text: true },
@@ -214,7 +210,7 @@ export const DEMO_FILMS: readonly DemoFilm[] = [
         title: "Sodium Lamps (Platform Theme)",
         album: "Nocturne at Station 9 OST",
         year: 2024,
-        coverArt: coverSvg("#111827", "#ffbc00", "ACT I"),
+        coverArt: "/media/nocturne-station-9-poster.jpg",
         url: null,
       },
       {
@@ -225,7 +221,7 @@ export const DEMO_FILMS: readonly DemoFilm[] = [
         title: "Last Express Pulse",
         album: "Nocturne at Station 9 OST",
         year: 2024,
-        coverArt: coverSvg("#2b1d12", "#f59e0b", "ACT II"),
+        coverArt: "/media/nocturne-station-9-poster.jpg",
         url: null,
       },
       {
@@ -236,7 +232,7 @@ export const DEMO_FILMS: readonly DemoFilm[] = [
         title: "Green Signal Reprise",
         album: "Nocturne at Station 9 OST",
         year: 2024,
-        coverArt: coverSvg("#241016", "#fb7185", "ACT III"),
+        coverArt: "/media/nocturne-station-9-poster.jpg",
         url: null,
       },
     ],
@@ -276,6 +272,7 @@ export const DEMO_FILMS: readonly DemoFilm[] = [
           webPlayable: true,
           original: true,
         },
+        { index: 2, codec: "aac", lang: "zxx", channels: 2, title: "Atlantic surf", default: false, webPlayable: true },
       ],
       subtitles: [
         { key: "e2", kind: "embedded", codec: "webvtt", lang: "fre", title: "Français", forced: false, text: true },
@@ -297,7 +294,7 @@ export const DEMO_FILMS: readonly DemoFilm[] = [
         title: "Le Phare de Cuivre",
         album: "Soleil de Minuit",
         year: 2025,
-        coverArt: coverSvg("#2e1810", "#f97316", "PHARE"),
+        coverArt: "/media/soleil-de-minuit-poster.jpg",
         url: null,
       },
       {
@@ -308,7 +305,7 @@ export const DEMO_FILMS: readonly DemoFilm[] = [
         title: "Marée Haute",
         album: "Soleil de Minuit",
         year: 2025,
-        coverArt: coverSvg("#0e1a28", "#38bdf8", "AUBE"),
+        coverArt: "/media/soleil-de-minuit-poster.jpg",
         url: null,
       },
     ],
@@ -348,6 +345,7 @@ export const DEMO_FILMS: readonly DemoFilm[] = [
           webPlayable: true,
           original: true,
         },
+        { index: 2, codec: "aac", lang: "zxx", channels: 2, title: "Projection booth", default: false, webPlayable: true },
       ],
       subtitles: [
         { key: "e2", kind: "embedded", codec: "webvtt", lang: "eng", title: "English", forced: false, text: true },
@@ -369,7 +367,7 @@ export const DEMO_FILMS: readonly DemoFilm[] = [
         title: "Aperture Study I",
         album: "Kinetoscope Works",
         year: 2023,
-        coverArt: coverSvg("#17171a", "#e5e7eb", "MONO"),
+        coverArt: "/media/kinetoscope-study-4-poster.jpg",
         url: null,
       },
       {
@@ -380,7 +378,7 @@ export const DEMO_FILMS: readonly DemoFilm[] = [
         title: "Shutter Cadence",
         album: "Kinetoscope Works",
         year: 2023,
-        coverArt: coverSvg("#222328", "#ffbc00", "24FPS"),
+        coverArt: "/media/kinetoscope-study-4-poster.jpg",
         url: null,
       },
     ],
@@ -392,5 +390,5 @@ export const FILM_BY_ID = new Map<string, DemoFilm>(DEMO_FILMS.map((f) => [f.inf
 export function findSongAt(movieId: string, position: number): Song | null {
   const film = FILM_BY_ID.get(movieId);
   if (!film) return null;
-  return film.songs.find((s) => position >= s.start && position <= s.end) ?? film.songs[0] ?? null;
+  return film.songs.find((s) => position >= s.start && position < s.end) ?? film.songs.at(-1) ?? null;
 }

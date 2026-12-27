@@ -30,41 +30,78 @@
       <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <div class="spinner" id="spinner" hidden><span class="sr">Catching up with the room</span></div>
 
-      <div class="signals">
-        <p class="reconnecting" id="reconnecting" role="status" hidden>Connection lost. Reconnecting…</p>
-        <p class="caption" id="caption" aria-live="polite"></p>
-        <p class="catching" id="catching" aria-live="polite"></p>
-      </div>
-
       <section class="join" id="join" aria-labelledby="title">
         <h1 id="title">Watch room</h1>
+        <p class="facts" id="facts"></p>
         <p class="who" id="joinWho"></p>
         <button type="button" id="joinBtn" class="primary" disabled>Join</button>
         <p class="status" id="joinStatus">Connecting…</p>
         <p class="hint">Everyone sees the same moment. Anyone can pause or jump.</p>
       </section>
+
+      <!-- Joined, and nobody has pressed Play yet: the film's first frame is black, so the room's picture stays up and
+           says what everybody is waiting for. -->
+      <section class="before" id="before" aria-label="Before the film" hidden>
+        <p class="who" id="beforeWho"></p>
+        <button type="button" id="startBtn" class="primary">Start the film</button>
+        <p class="hint">It starts for everyone in the room.</p>
+      </section>
+
+      <!-- The film ran to its end, on its last frame. The room stays open: anyone can go back into the film. -->
+      <section class="before over" id="over" aria-labelledby="overTitle" hidden>
+        <h2 id="overTitle">The film is over</h2>
+        <p class="who" id="overWho"></p>
+        <p class="hint">Go back to see a moment again. The room stays open.</p>
+      </section>
     </main>
+
+    <!-- Over the film: top centre. Held upright: the strip under the picture, which is too small to cover. -->
+    <div class="under">
+      <div class="signals">
+        <div class="reconnecting" id="reconnecting" role="status" hidden>
+          <span class="reconnecting-text">Connection lost. Reconnecting…</span>
+          <button type="button" class="say-do" id="retryBtn">Try now</button>
+        </div>
+        <div class="say">
+          <p class="caption" id="caption" aria-live="polite"></p>
+          <button type="button" class="say-do" id="captionDo" hidden></button>
+        </div>
+        <p class="catching" id="catching" aria-live="polite"></p>
+        <p class="note" id="note" hidden></p>
+      </div>
+      <button type="button" class="rotate" id="rotateBtn" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2" /><path d="M7.5 3.8a9 9 0 0 1 9 0M14.5 2l2 1.8-2 1.8" /></svg>
+        <span>Watch in landscape</span>
+      </button>
+    </div>
 
     <header class="band top" id="top">
       <span class="name">limb<span class="dash">-</span>rum</span>
-      <p class="film" id="bandTitle"></p>
-      <ul class="people" id="avatars" aria-label="In the room"></ul>
+      <h1 class="film" id="bandTitle">Watch room</h1>
+      <div class="here" id="here">
+        <ul class="people" id="avatars" aria-label="In the room"></ul>
+        <!-- Over the faces, wherever there is no room for the names: opens them as a list, with how each one is doing. -->
+        <button type="button" class="here-btn" id="hereBtn" aria-label="Who is in the room" aria-expanded="false" aria-controls="avatars"></button>
+      </div>
     </header>
 
-    <p class="note" id="note" hidden></p>
     <pre class="diag" id="diag" hidden></pre>
 
     <div class="band bottom" id="controls" inert>
       <div class="line" id="line">
         <input id="seek" class="seek" type="range" min="0" max="0" step="1" value="0" aria-label="Position in the film" />
-        <!-- Who marked what, on the film's line. Read out from the list below (#moments). -->
+        <!-- Your marks, on the film's line. For the mouse; everybody else has the list (#marksBtn, #moments). -->
         <div class="pins" id="pins" aria-hidden="true"></div>
+        <p class="tip pin-tip" id="pinTip" aria-hidden="true"></p>
         <!-- A mark's confirmation, beside its pin; #markedSay reads it out. -->
-        <p class="tip" id="markedChip" aria-hidden="true"></p>
+        <div class="tip" id="markedChip"><span class="tip-text" id="markedText" aria-hidden="true"></span><button type="button" class="tip-undo" id="undoBtn" title="Take this mark back (Z)">Undo</button></div>
         <!-- The ±10 s presses adding up (+30s): the seek bar and its time say the same to a screen reader. -->
         <p class="tip jump-chip" id="jumpChip" aria-hidden="true"></p>
+        <!-- The moment under the pointer: a press there moves everyone. -->
+        <p class="tip jump-chip" id="seekTip" aria-hidden="true"></p>
       </div>
       <p class="sr" id="markedSay" aria-live="polite"></p>
+      <p class="sr" id="overSay" aria-live="polite"></p>
       <div class="row">
         <button type="button" id="playBtn" class="icon" aria-label="Play" title="Play (Space)">
           <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5A.8.8 0 0 0 8 5.2z" /></svg>
@@ -77,13 +114,18 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20 3.5V8h-4.5" /><text x="11.5" y="15.4" text-anchor="middle">10</text></svg>
         </button>
         <p class="time" id="time"><span id="now">00:00:00</span><span class="total"> / <span id="total">00:00:00</span></span></p>
-        <button type="button" id="markBtn" class="mark-btn" title="You can mark once your stream has caught up" disabled>
+        <button type="button" id="markBtn" class="mark-btn" title="You can mark once your stream has caught up" aria-disabled="true">
           <svg viewBox="0 0 16 18" aria-hidden="true"><path d="M1 0h2v18H1zM4 1h12l-3 4.5L16 10H4z" /></svg>
-          <span>Mark<span class="more"> this moment</span></span>
+          <span class="mark-words"><span class="mark-do">Mark<span class="more"> this moment</span></span><span class="mark-done" aria-hidden="true">Marked</span></span>
         </button>
-        <button type="button" id="songBtn" class="tx" aria-label="What's this song?" title="You can look up a song once your stream has caught up" disabled>
+        <button type="button" id="marksBtn" class="tx marks-btn" data-part="marks" title="Your marks" aria-expanded="false" aria-controls="menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" /><circle class="fill" cx="4.5" cy="6" r="1.5" /><circle class="fill" cx="4.5" cy="12" r="1.5" /><circle class="fill" cx="4.5" cy="18" r="1.5" /></svg>
+          <span class="word">Marks</span> <b id="marksCount">0</b>
+        </button>
+        <button type="button" id="songBtn" class="tx" aria-label="What's this song?" title="You can look up a song once your stream has caught up" aria-disabled="true">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5.5l10-2v12" /><circle class="fill" cx="6.5" cy="17.5" r="2.5" /><circle class="fill" cx="16.5" cy="15.5" r="2.5" /></svg>
           <span class="word">What's this song?</span>
+          <span class="stacked-words"><span>Song</span><b>What's this?</b></span>
         </button>
         <div class="row-mid">
           <section class="song-bar" id="songBar" aria-label="Song lookup" aria-live="polite" hidden></section>
@@ -95,15 +137,15 @@
           </button>
           <input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume" />
         </div>
-        <button type="button" id="audioBtn" class="tx" data-part="audio" aria-expanded="false" aria-controls="menu" hidden>
+        <button type="button" id="audioBtn" class="tx" data-part="audio" title="Choose the audio track" aria-expanded="false" aria-controls="menu" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3" /></svg>
           <span class="word">Audio</span> <b id="audioNow"></b>
         </button>
-        <button type="button" id="subsBtn" class="tx" data-part="subs" aria-expanded="false" aria-controls="menu">
+        <button type="button" id="subsBtn" class="tx" data-part="subs" title="Choose the subtitles (C turns them on and off)" aria-expanded="false" aria-controls="menu">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2" /><path d="M7 14.5h4M14 14.5h3M7 11h2M12 11h5" /></svg>
           <span class="word">Subtitles</span> <b id="subsNow">Off</b>
         </button>
-        <button type="button" id="qualityBtn" class="tx" data-part="quality" aria-expanded="false" aria-controls="menu" hidden>
+        <button type="button" id="qualityBtn" class="tx" data-part="quality" title="Choose the quality, just for you" aria-expanded="false" aria-controls="menu" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg>
           <span class="word">Quality</span> <b id="qualityNow">Original</b>
         </button>
@@ -111,22 +153,24 @@
           <svg class="i-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
           <svg class="i-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" /></svg>
         </button>
-        <button type="button" id="helpBtn" class="icon key" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
+        <button type="button" id="helpBtn" class="icon key" aria-label="How it works" title="How it works (?)">?</button>
       </div>
     </div>
 
-    <button type="button" class="rotate" id="rotateBtn" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2" /><path d="M7.5 3.8a9 9 0 0 1 9 0M14.5 2l2 1.8-2 1.8" /></svg>
-      <span>Watch in landscape</span>
-    </button>
-
     <section class="moments" id="moments" aria-labelledby="momentsTitle">
-      <h2 id="momentsTitle">Marked tonight, waiting in c-limb</h2>
-      <p class="moments-none" id="momentsNone">Nothing yet. Mark a moment and it waits there, to cut a clip from.</p>
-      <ul id="momentList"></ul>
+      <h2 id="momentsTitle">Your marks</h2>
+      <p class="moments-none" id="momentsNone">Nothing yet. Mark a moment to keep it for the highlights and clips after the film. Only you see it during the film.</p>
+      <ul class="moment-list" id="momentList"></ul>
+      <p class="moments-hint">Only you see them during the film. “Go there” moves everyone.</p>
+      <button type="button" class="how" id="howBtn">How it works</button>
     </section>
 
     <div class="menu" id="menu" role="dialog" aria-label="Subtitles" hidden>
+      <fieldset id="marksBox" data-part="marks" hidden>
+        <legend>Your marks, for the highlights and clips after the film</legend>
+        <ul class="moment-list" id="momentMenu"></ul>
+        <p class="menu-hint">Only you see them during the film. “Go there” moves everyone.</p>
+      </fieldset>
       <fieldset id="qualityBox" data-part="quality" hidden>
         <legend>Quality</legend>
         <div class="choices" id="qualityList"></div>
@@ -140,31 +184,77 @@
       </fieldset>
       <fieldset id="subsBox" data-part="subs" hidden>
         <legend>Subtitles</legend>
+        <div id="subsMain">
         <div class="choices" id="subList"></div>
+        <button type="button" class="menu-row" id="findSubs" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l5 5" /></svg>
+          <span>Find more subtitles</span>
+        </button>
+        <div class="sizes" id="cueSizes" role="radiogroup" aria-label="Subtitle size" hidden>
+          <span aria-hidden="true">Size</span>
+          <label><input type="radio" name="cue-size" value="small" /><span>Small</span></label>
+          <label><input type="radio" name="cue-size" value="medium" checked /><span>Medium</span></label>
+          <label><input type="radio" name="cue-size" value="large" /><span>Large</span></label>
+        </div>
+        <!-- Subtitles from the web are often made for another cut of the film: off by a second or two all the way. -->
+        <div class="sizes timing" id="subsTiming" hidden>
+          <span id="timingNow" aria-live="polite">As in the file</span>
+          <button type="button" id="subsEarlier" aria-label="Earlier, subtitles by 0.5 s" title="Show the subtitles 0.5 s earlier">Earlier</button>
+          <button type="button" id="subsLater" aria-label="Later, subtitles by 0.5 s" title="Show the subtitles 0.5 s later">Later</button>
+        </div>
+        <p class="menu-hint">Just for you.</p>
+        </div>
+        <div id="subsFind" hidden>
+          <button type="button" class="menu-row" id="findBack">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5" /></svg>
+            <span>Back to the subtitles</span>
+          </button>
+          <label class="find-lang"><span>Language</span><select id="findLang"></select></label>
+          <p class="menu-hint" id="findSay" role="status"></p>
+          <ul class="found-list" id="foundList"></ul>
+          <p class="menu-hint">From OpenSubtitles.com</p>
+        </div>
       </fieldset>
     </div>
 
     <div class="modal" id="help" hidden>
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle" tabindex="-1">
-        <h2 id="helpTitle">Keyboard</h2>
-        <table>
+        <h2 id="helpTitle">How it works</h2>
+        <table class="for-touch">
+          <tr class="over-film"><td>Tap the film</td><td>Show the controls</td></tr>
+          <tr><td>Double-tap a side</td><td>Back / forward 10 seconds, for everyone; keep tapping to go further</td></tr>
+          <tr><td>Mark</td><td>Keeps the moment for the highlights and clips after the film. Only you see it during the film. Undo takes it back, for a few seconds</td></tr>
+        </table>
+        <table class="for-keys">
           <tr><td><kbd>Space</kbd></td><td>Play / pause, for everyone</td></tr>
           <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Back / forward 10 seconds, for everyone</td></tr>
-          <tr><td><kbd>B</kbd></td><td>Mark this moment: it waits on c-limb's timeline, to cut a clip from</td></tr>
+          <tr><td><kbd>B</kbd></td><td>Mark this moment, for the highlights and clips after the film. Only you see it during the film</td></tr>
+          <tr><td><kbd>Z</kbd></td><td>Take your last mark back, within a few seconds</td></tr>
           <tr><td><kbd>S</kbd></td><td>What's this song?</td></tr>
+          <tr><td><kbd>C</kbd></td><td>Subtitles on / off</td></tr>
+          <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Volume</td></tr>
           <tr><td><kbd>M</kbd></td><td>Mute</td></tr>
-          <tr><td><kbd>F</kbd></td><td>Full screen</td></tr>
+          <tr><td><kbd>F</kbd></td><td>Full screen (or double-click the film)</td></tr>
           <tr><td><kbd>?</kbd></td><td>This help</td></tr>
-          <tr><td><kbd>Shift</kbd> + <kbd>D</kbd></td><td>Playback diagnostics (stream, buffer, sync)</td></tr>
         </table>
-        <p class="dim">On a phone: tap to show the controls, double-tap the left or right side to jump 10 seconds.</p>
+        <p class="rings">
+          <span><i class="ring out" aria-hidden="true"></i>Hollow face: not in yet</span>
+          <span><i class="ring slow" aria-hidden="true"></i>Dashed ring: catching up</span>
+          <span><i class="ring loading" aria-hidden="true"></i>Light ring: loading, the room waits</span>
+        </p>
+        <p class="dim" id="stutter" hidden>Does the film stutter? Pick a lower quality: it is just for you.</p>
+        <p class="dim for-keys">Something wrong with the picture? <kbd>Shift</kbd> + <kbd>D</kbd> shows the playback details.</p>
         <button type="button" id="helpClose" class="ghost">Close</button>
       </div>
     </div>
 
     <div class="ended" id="ended" hidden>
+      <!-- The last picture of the film, dimmed behind the words. -->
+      <canvas class="ended-frame" id="endedFrame" aria-hidden="true" hidden></canvas>
       <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><g class="mark-frame"><path d="M2 4h10v4H6v4H2zM30 4H20v4h6v4h4zM2 28h10v-4H6v-4H2zM30 28H20v-4h6v-4h4z"/></g><g class="mark-play"><path d="M12 10v12l10-6z"/></g></svg>
-      <h1>This room has ended</h1>
+      <h1 id="endedTitle" tabindex="-1">This room has ended</h1>
+      <p class="ended-film" id="endedFilm" hidden></p>
+      <p class="ended-with" id="endedWith" hidden></p>
     </div>
 
     <script type="module" src="./room-main.ts"></script>

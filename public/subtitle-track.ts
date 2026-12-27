@@ -66,12 +66,17 @@ export function lineAt(text: string, at: number): string | null {
     const start = m ? parseStamp(m[1] ?? "") : null;
     const end = m ? parseStamp(m[2] ?? "") : null;
     if (start === null || end === null || start > ms || end + LINE_GRACE_MS < ms || (best && end < best.end)) continue;
+    // Two people speaking ("- Hi.\n- Hello.") keep a line each; any other break was only for the picture's width.
     const words = lines
       .slice(i + 1)
-      .join(" ")
-      .replace(/<[^>]*>/g, "")
-      .replace(/\s+/g, " ")
-      .trim();
+      .map((l) =>
+        l
+          .replace(/<[^>]*>/g, "")
+          .replace(/\s+/g, " ")
+          .trim(),
+      )
+      .filter(Boolean)
+      .reduce((all, l) => (all ? `${all}${/^[-–—]/.test(l) ? "\n" : " "}${l}` : l), "");
     if (words) best = { end, words };
   }
   return best?.words ?? null;
@@ -80,18 +85,26 @@ export function lineAt(text: string, at: number): string | null {
 /** A browser writes cues at 5 % of the picture's height, each on a line a little taller. */
 const CUE_LINE_SHARE = 0.054;
 
-/** The WebVTT `line` that keeps a cue of `rows` lines clear of what covers the foot of the picture (both in pixels). */
-export function lineAbove(covered: number, height: number, rows: number): number {
-  const under = height > 0 ? Math.ceil(covered / (height * CUE_LINE_SHARE)) : 0;
+/** The WebVTT `line` that keeps a cue of `rows` lines clear of what covers the foot of the picture (both in pixels).
+ *  `size`: how much larger than the browser's own the text is. */
+export function lineAbove(covered: number, height: number, rows: number, size = 1): number {
+  const under = height > 0 ? Math.ceil(covered / (height * CUE_LINE_SHARE * size)) : 0;
   return -(under + rows);
 }
 
-export function createSubtitleTrack(video: HTMLVideoElement, notify: (msg: string, error: boolean) => void, shift: () => number = () => 0) {
+export function createSubtitleTrack(
+  video: HTMLVideoElement,
+  notify: (msg: string, error: boolean) => void,
+  shift: () => number = () => 0,
+  retryMs = 1500,
+) {
   let token = 0;
   let blobUrl: string | null = null;
   /** The file as the server sent it (movie time), while a track is on; and the shift its <track> carries. */
   let raw: string | null = null;
   let applied = 0;
+  /** The server matched this file to the film's voices. */
+  let timed = false;
 
   function removeTrack() {
     for (const t of video.querySelectorAll("track")) {
@@ -120,6 +133,7 @@ export function createSubtitleTrack(video: HTMLVideoElement, notify: (msg: strin
   function clear() {
     token++;
     raw = null;
+    timed = false;
     removeTrack();
   }
 
@@ -129,36 +143,43 @@ export function createSubtitleTrack(video: HTMLVideoElement, notify: (msg: strin
     attach(raw);
   }
 
-  /** A newer call (or `clear`) cancels an older one still waiting on the server. */
-  async function show(url: string | null) {
+  /**
+   * A newer call (or `clear`) cancels an older one still waiting on the server. Without a connection it keeps asking:
+   * the subtitles come back with it. Resolves false when the server has none to give, so the menu can say Off.
+   */
+  async function show(url: string | null): Promise<boolean> {
     clear();
-    if (!url) return;
+    if (!url) return true;
     const mine = token;
     let announced = false;
     for (;;) {
-      const res = await fetch(url);
-      if (mine !== token) return;
-      if (res.status === 202) {
-        if (!announced) notify("Extracting subtitles from the file…", false);
+      const got = await fetch(url).then(
+        async (res) => ({ res, text: res.ok && res.status !== 202 ? await res.text() : "" }),
+        () => null,
+      );
+      if (mine !== token) return true;
+      if (!got || got.res.status === 202) {
+        if (!announced) notify(got ? "Loading subtitles…" : "The subtitles will load once you are connected again", false);
         announced = true;
-        await sleep(1500);
+        await sleep(retryMs);
+        if (mine !== token) return true;
         continue;
       }
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        notify(`Subtitles: ${(body as { error?: string }).error ?? res.status}`, true);
-        return;
+      if (!got.res.ok) {
+        const body = await got.res.json().catch(() => ({}));
+        if (mine !== token) return true;
+        notify(`Subtitles: ${(body as { error?: string }).error ?? got.res.status}`, true);
+        return false;
       }
-      const text = await res.text();
-      if (mine !== token) return;
-      raw = text;
-      attach(text);
-      return;
+      raw = got.text;
+      timed = got.res.headers.has("x-subtitles-timed");
+      attach(got.text);
+      return true;
     }
   }
 
   /** The line said at movie time `t`, while a track is on. */
   const said = (t: number) => (raw === null ? null : lineAt(raw, t));
 
-  return { show, clear, retime, said };
+  return { show, clear, retime, said, timed: () => timed };
 }

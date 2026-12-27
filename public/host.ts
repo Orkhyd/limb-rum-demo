@@ -1,10 +1,10 @@
 // Host lobby page: search the library, start a watch room, copy invite or test links, and end rooms.
 // Exported as startHost() so tests can boot it in happy-dom against a fake fetch server.
 import type { RoomSummary } from "../src/types.ts";
-import { libraryCountLabel, roomCardHtml } from "./host-text.ts";
+import { endWarning, libraryCountLabel, roomCardHtml, roomSubLabel, whoLine } from "./host-text.ts";
 import { initSearch, type SearchHit } from "./search.ts";
 import { initThemeToggle } from "./theme.ts";
-import { $, api, copyText, postJson, toast } from "./ui.ts";
+import { $, api, copyText, HttpError, postJson, toast } from "./ui.ts";
 
 const POLL_MS = 5000;
 
@@ -17,94 +17,140 @@ type HealthResponse = {
 };
 
 export type HostHandle = {
+  pick(film: SearchHit): void;
   refresh(): Promise<void>;
   stop(): void;
 };
 
 export function startHost(opts: { pollMs?: number } = {}): HostHandle {
+  const startEl = $("start");
+  const stillEl = $<HTMLImageElement>("still");
   const startBtn = $<HTMLButtonElement>("startBtn");
   const pickedEl = $("picked");
   const statusNote = $("statusNote");
+  const lostNote = $("lostNote");
   const roomList = $("roomList");
   const emptyRooms = $("emptyRooms");
   const rescanBtn = $<HTMLButtonElement>("rescanBtn");
   const libCount = $("libCount");
   const themeBtn = $<HTMLButtonElement>("themeBtn");
+  const endDialog = $<HTMLDialogElement>("endDialog");
 
-  let roomsEnabled = false;
+  /** null until limb-rum has answered. */
+  let roomsEnabled: boolean | null = null;
   let selected: SearchHit | null = null;
   let starting = false;
   let openRooms: RoomSummary[] = [];
   let seq = 0;
   let stopped = false;
-  const testNames = new Map<string, string>();
+  /** One card per room, made once and kept: a refresh never takes the focus or a half-typed name away. */
+  const cards = new Map<string, HTMLElement>();
 
   const fail = (e: unknown) => toast(e instanceof Error ? e.message : String(e), { error: true });
 
   initThemeToggle(themeBtn, document.documentElement, localStorage, () => {});
 
+  const roomOf = (film: SearchHit | null) => (film ? openRooms.find((r) => r.movieId === film.id) : undefined);
+
   function renderStartControls() {
-    const existing = selected ? openRooms.find((r) => r.movieId === selected?.id) : null;
+    const existing = roomOf(selected);
     startBtn.disabled = !roomsEnabled || !selected || starting;
-    if (!roomsEnabled) {
-      startBtn.textContent = "Start room";
-      startBtn.title = "Watch rooms need ROOM_TICKET_SECRET";
-    } else if (!selected) {
-      startBtn.textContent = "Start room";
-      startBtn.title = "Search and pick a movie first";
-    } else if (existing) {
-      startBtn.textContent = "Room already open";
-      startBtn.title = "A watch room for this film is already open below";
-    } else {
-      startBtn.textContent = "Start room";
-      startBtn.title = "Open a watch room for this film";
-    }
-    if (selected) {
-      pickedEl.hidden = false;
-      pickedEl.textContent = selected.year ? `${selected.title} (${selected.year})` : selected.title;
-    } else {
-      pickedEl.hidden = true;
-      pickedEl.textContent = "";
-    }
+    startBtn.textContent = starting ? "Starting…" : existing ? "Go to its room" : "Start room";
+    startBtn.title =
+      roomsEnabled === null
+        ? "Waiting for limb-rum to answer"
+        : !roomsEnabled
+          ? "Watch rooms need ROOM_TICKET_SECRET"
+          : !selected
+            ? "Search and pick a movie first"
+            : existing
+              ? "Shows the room of this film, below"
+              : "Open a watch room for this film";
+    pickedEl.textContent = existing ? "This film already has an open room." : "";
+  }
+
+  let pictureOf: string | null = null;
+  /** The picked film's own picture in the logo's corners, as at its room's door. None (a file that cannot be read):
+   *  the corners stay empty. */
+  async function showPicture(id: string | null) {
+    if (id === pictureOf) return;
+    pictureOf = id;
+    startEl.classList.remove("has-still");
+    if (!id) return;
+    const picture = await fetch(`/api/movies/${encodeURIComponent(id)}/still`)
+      .then((res) => (res.ok ? res.blob() : null))
+      .catch(() => null);
+    if (!picture || stopped || pictureOf !== id) return;
+    URL.revokeObjectURL(stillEl.src);
+    stillEl.src = URL.createObjectURL(picture);
+    startEl.classList.add("has-still");
+  }
+
+  function select(hit: SearchHit | null) {
+    selected = hit;
+    renderStartControls();
+    void showPicture(hit?.id ?? null);
+  }
+
+  function cardOf(room: RoomSummary, now: number): HTMLElement {
+    const made = cards.get(room.id);
+    if (made) return made;
+    const box = document.createElement("template");
+    box.innerHTML = roomCardHtml(room, now).trim();
+    const card = box.content.firstElementChild as HTMLElement;
+    cards.set(room.id, card);
+    return card;
   }
 
   function renderRooms() {
     emptyRooms.hidden = openRooms.length > 0;
-    if (!openRooms.length) {
-      roomList.innerHTML = "";
-      renderStartControls();
-      return;
-    }
-    // Preserve focus on a test-name input across periodic refreshes so typing is never interrupted.
-    const active = document.activeElement as HTMLInputElement | null;
-    const focusedRoomId =
-      active?.dataset.role === "test-name" ? (active.closest<HTMLElement>("[data-room-id]")?.dataset.roomId ?? null) : null;
-    const caret = focusedRoomId && active ? [active.selectionStart, active.selectionEnd] : null;
-
     const now = Date.now();
-    roomList.innerHTML = openRooms.map((r) => roomCardHtml(r, now, testNames.get(r.id) ?? "")).join("");
-
-    if (focusedRoomId) {
-      const input = roomList.querySelector<HTMLInputElement>(`[data-room-id="${CSS.escape(focusedRoomId)}"] [data-role="test-name"]`);
-      if (input) {
-        input.focus();
-        if (caret && caret[0] !== null && caret[1] !== null) input.setSelectionRange(caret[0], caret[1]);
-      }
+    for (const [id, card] of cards) {
+      if (openRooms.some((r) => r.id === id)) continue;
+      const focused = card.contains(document.activeElement);
+      card.remove();
+      cards.delete(id);
+      if (focused) $("roomsTitle").focus();
     }
+    openRooms.forEach((room, i) => {
+      const card = cardOf(room, now);
+      // The only parts of a card that change.
+      for (const [line, text] of [
+        [".room-who", whoLine(room.viewers)],
+        [".room-sub", roomSubLabel(room, now)],
+      ] as const) {
+        const el = card.querySelector(line);
+        if (el && el.textContent !== text) el.textContent = text;
+      }
+      if (roomList.children[i] !== card) roomList.insertBefore(card, roomList.children[i] ?? null);
+    });
     renderStartControls();
+  }
+
+  /** What comes next once a room is open: its invite, one press away. */
+  function goToRoom(id: string) {
+    const copy = cards.get(id)?.querySelector<HTMLButtonElement>('[data-action="copy-invite"]');
+    copy?.focus();
+    copy?.scrollIntoView?.({ block: "nearest" });
+  }
+
+  /** limb-rum does not answer: said once, on the page, until it does (a toast every 5 seconds said nothing more). */
+  function setLost(lost: boolean) {
+    if (lostNote.hidden === lost) lostNote.hidden = !lost;
   }
 
   async function refreshHealth() {
     try {
       const h = await api<HealthResponse>("/api/health");
       if (stopped) return;
+      setLost(false);
       roomsEnabled = h.rooms === true;
       if (h.library) libCount.textContent = libraryCountLabel(h.library.count);
       statusNote.hidden = roomsEnabled;
       renderStartControls();
       if (roomsEnabled) await refreshRooms();
-    } catch (e) {
-      if (!stopped) fail(e);
+    } catch {
+      if (!stopped) setLost(true);
     }
   }
 
@@ -114,43 +160,48 @@ export function startHost(opts: { pollMs?: number } = {}): HostHandle {
     try {
       const list = await api<RoomSummary[]>("/api/rooms");
       if (stopped || token !== seq) return;
+      setLost(false);
       openRooms = list;
-      const alive = new Set(list.map((r) => r.id));
-      for (const id of testNames.keys()) if (!alive.has(id)) testNames.delete(id);
       renderRooms();
-    } catch (e) {
-      if (!stopped && token === seq) fail(e);
+    } catch {
+      if (!stopped && token === seq) setLost(true);
     }
   }
 
-  const search = initSearch(
-    (hit) => {
-      selected = hit;
-      renderStartControls();
+  const search = initSearch({
+    onPick(hit) {
+      select(hit);
       if (!startBtn.disabled) startBtn.focus();
     },
-    () => {
+    // Another title is being typed: the film picked before is no longer what the field says.
+    onEdit() {
+      if (selected) select(null);
+    },
+    onRescanned() {
       void refreshHealth();
     },
-  );
+  });
 
   startBtn.addEventListener("click", async () => {
     const movie = selected;
     if (!movie || !roomsEnabled || starting) return;
+    const existing = roomOf(movie);
+    if (existing) {
+      goToRoom(existing.id);
+      return;
+    }
     starting = true;
     renderStartControls();
     try {
       const room = await postJson<RoomSummary>("/api/rooms", { movieId: movie.id });
       if (stopped) return;
-      selected = null;
+      select(null);
       search.clear();
       seq++;
       openRooms = [room, ...openRooms.filter((r) => r.id !== room.id)];
       renderRooms();
-      toast(`Watch room started for ${room.title}`);
-      const invite = roomList.querySelector<HTMLInputElement>(`[data-room-id="${CSS.escape(room.id)}"] [data-role="invite"]`);
-      invite?.focus();
-      invite?.select();
+      toast(`Room open for ${room.title}: send its invite`);
+      goToRoom(room.id);
     } catch (e) {
       fail(e);
     } finally {
@@ -161,6 +212,7 @@ export function startHost(opts: { pollMs?: number } = {}): HostHandle {
 
   rescanBtn.addEventListener("click", async () => {
     rescanBtn.disabled = true;
+    rescanBtn.textContent = "Scanning…";
     try {
       const stats = await api<{ count: number }>("/api/rescan", {
         method: "POST",
@@ -174,16 +226,17 @@ export function startHost(opts: { pollMs?: number } = {}): HostHandle {
       fail(e);
     } finally {
       rescanBtn.disabled = false;
+      rescanBtn.textContent = "Rescan library";
     }
   });
 
+  const cardAt = (target: EventTarget | null) => (target as HTMLElement).closest<HTMLElement>("[data-room-id]");
+  const testName = (card: HTMLElement) => card.querySelector<HTMLInputElement>('[data-role="test-name"]')?.value.trim() ?? "";
+
   roomList.addEventListener("input", (e) => {
-    const input = (e.target as HTMLElement).closest<HTMLInputElement>('[data-role="test-name"]');
-    const card = input?.closest<HTMLElement>("[data-room-id]");
-    const id = card?.dataset.roomId;
-    if (!input || !card || !id) return;
-    testNames.set(id, input.value);
-    const empty = input.value.trim() === "";
+    const card = cardAt(e.target);
+    if (!card) return;
+    const empty = testName(card) === "";
     for (const btn of card.querySelectorAll<HTMLButtonElement>('[data-action="copy-test"], [data-action="open-test"]')) {
       btn.disabled = empty;
     }
@@ -192,17 +245,32 @@ export function startHost(opts: { pollMs?: number } = {}): HostHandle {
   roomList.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
     const input = (e.target as HTMLElement).closest<HTMLInputElement>('[data-role="test-name"]');
-    const card = input?.closest<HTMLElement>("[data-room-id]");
-    const copyBtn = card?.querySelector<HTMLButtonElement>('[data-action="copy-test"]');
+    const copyBtn = cardAt(e.target)?.querySelector<HTMLButtonElement>('[data-action="copy-test"]');
     if (input && copyBtn && !copyBtn.disabled) {
       e.preventDefault();
       copyBtn.click();
     }
   });
 
+  /** Our own question rather than the browser's box; Escape and a click beside it are a no. */
+  function askEnd(room: RoomSummary): Promise<boolean> {
+    $("endTitle").textContent = `End the room for ${room.title}?`;
+    $("endText").textContent = endWarning(room.viewers.length);
+    endDialog.returnValue = "";
+    endDialog.showModal();
+    return new Promise((resolve) => {
+      endDialog.addEventListener("close", () => resolve(endDialog.returnValue === "end"), { once: true });
+    });
+  }
+  $("endNo").addEventListener("click", () => endDialog.close(""));
+  $("endYes").addEventListener("click", () => endDialog.close("end"));
+  endDialog.addEventListener("click", (e) => {
+    if (e.target === endDialog) endDialog.close("");
+  });
+
   roomList.addEventListener("click", async (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-action]");
-    const card = btn?.closest<HTMLElement>("[data-room-id]");
+    const card = cardAt(e.target);
     const id = card?.dataset.roomId;
     const room = openRooms.find((r) => r.id === id);
     if (!btn || !card || !id || !room) return;
@@ -213,7 +281,7 @@ export function startHost(opts: { pollMs?: number } = {}): HostHandle {
       return;
     }
     if (action === "copy-test" || action === "open-test") {
-      const name = (testNames.get(id) ?? "").trim();
+      const name = testName(card);
       if (!name) return;
       btn.disabled = true;
       try {
@@ -233,20 +301,24 @@ export function startHost(opts: { pollMs?: number } = {}): HostHandle {
       } catch (err) {
         fail(err);
       } finally {
-        btn.disabled = (testNames.get(id) ?? "").trim() === "";
+        btn.disabled = testName(card) === "";
+        // Disabled, it lost the focus to the page.
+        if (document.activeElement === document.body && !btn.disabled) btn.focus();
       }
       return;
     }
     if (action === "end") {
-      if (!confirm("End the room? Everyone in it is disconnected and the link stops working.")) return;
+      if (!(await askEnd(room)) || stopped) return;
       btn.disabled = true;
       try {
-        await api(`/api/rooms/${id}`, { method: "DELETE" });
+        await api(`/api/rooms/${id}`, { method: "DELETE" }).catch((err) => {
+          if (!(err instanceof HttpError && err.status === 404)) throw err; // gone already: what was asked for
+        });
         if (stopped) return;
         seq++;
         openRooms = openRooms.filter((r) => r.id !== id);
-        testNames.delete(id);
         renderRooms();
+        if (document.activeElement === document.body) $("roomsTitle").focus();
         toast("Room ended");
       } catch (err) {
         btn.disabled = false;
@@ -256,7 +328,7 @@ export function startHost(opts: { pollMs?: number } = {}): HostHandle {
   });
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !endDialog.open) {
       e.preventDefault();
       search.focus();
     }
@@ -266,14 +338,16 @@ export function startHost(opts: { pollMs?: number } = {}): HostHandle {
   renderStartControls();
   void refreshHealth();
   const timer = window.setInterval(() => {
-    void refreshRooms();
+    void (roomsEnabled && lostNote.hidden ? refreshRooms() : refreshHealth());
   }, opts.pollMs ?? POLL_MS);
 
   return {
     refresh: refreshRooms,
+    pick: search.pick,
     stop() {
       stopped = true;
       clearInterval(timer);
+      search.stop();
       document.removeEventListener("keydown", onKeyDown);
     },
   };

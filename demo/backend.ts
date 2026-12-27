@@ -1,7 +1,9 @@
-import type { RoomInfo, RoomMark, RoomPerson, RoomSummary } from "../src/types.ts";
+import { shiftVtt } from "../public/subtitle-track.ts";
+import type { RoomInfo, RoomMark, RoomPerson, RoomServerMsg, RoomSummary, SessionInfo } from "../src/types.ts";
 import { DEMO_FILMS, type DemoFilm, FILM_BY_ID } from "./catalog.ts";
 import type { DemoHandler } from "./kit/fetch-bridge.ts";
 import type { Database } from "./kit/sqlite.ts";
+import { downloads, editions, MATCH_MS } from "./subtitles.ts";
 
 export const DEFAULT_ROOM_ID = "nocturne01";
 /** Where the seeded room is when you arrive: its two people are already in. */
@@ -15,6 +17,22 @@ export type RoomRow = {
   movie_id: string;
   started_at: number;
 };
+
+/** The seeded room has its two people in it, the film paused where you find it; a new one is empty. */
+function toSummary(r: RoomRow, film: DemoFilm, origin: string): RoomSummary {
+  const seeded = r.id === DEFAULT_ROOM_ID;
+  return {
+    id: r.id,
+    movieId: r.movie_id,
+    title: film.info.title,
+    duration: film.info.duration,
+    inviteUrl: `${origin}/w/${r.id}`,
+    started: r.started_at,
+    playing: false,
+    position: seeded ? DEFAULT_ROOM_POSITION : 0,
+    viewers: seeded ? [CAMILLE, SACHA].map(({ name }) => ({ name, status: "ready" })) : [],
+  };
+}
 
 const ID_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
 
@@ -39,7 +57,7 @@ function makeRoomId(): string {
 
 export function viewerFromQuery(search: string): RoomPerson {
   const raw = new URLSearchParams(search).get("as")?.trim().slice(0, 32) || "Alex";
-  const slug = raw.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "alex";
+  const slug = raw.normalize().toLowerCase();
   return {
     id: `demo-${slug}`,
     name: raw,
@@ -63,6 +81,12 @@ export function prepareDemoDb(db: Database): void {
       by_name TEXT NOT NULL,
       created_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS downloads (
+      movie_id TEXT NOT NULL,
+      file_id INTEGER PRIMARY KEY,
+      ready INTEGER NOT NULL,
+      removed INTEGER NOT NULL DEFAULT 0
+    );
     CREATE TABLE IF NOT EXISTS meta (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
@@ -78,8 +102,10 @@ export function prepareDemoDb(db: Database): void {
     "nocturne-station-9",
     now - 1000 * 60 * 6,
   );
-  recordMark(db, DEFAULT_ROOM_ID, "nocturne-station-9", 9.4, CAMILLE);
-  recordMark(db, DEFAULT_ROOM_ID, "nocturne-station-9", 24.2, SACHA);
+  // The visitor's own: nobody sees anyone else's marks.
+  const visitor = viewerFromQuery("");
+  recordMark(db, DEFAULT_ROOM_ID, "nocturne-station-9", 9.4, visitor);
+  recordMark(db, DEFAULT_ROOM_ID, "nocturne-station-9", 24.2, visitor);
   db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run("seeded", "1");
 }
 
@@ -98,26 +124,34 @@ export function recordMark(db: Database, roomId: string, movieId: string, positi
   );
 }
 
-export function roomMarks(db: Database, roomId: string): RoomMark[] {
-  return db
-    .query<{ position: number; by_id: string; by_name: string }, [string]>(
-      "SELECT position, by_id, by_name FROM marks WHERE room_id = ? ORDER BY id",
+/** Takes this person's last mark back; where it was, or null when they have none. */
+export function forgetLastMark(db: Database, roomId: string, by: string): number | null {
+  const last = db
+    .query<{ id: number; position: number }, [string, string, number]>(
+      "SELECT id, position FROM marks WHERE room_id = ? AND by_id = ? AND created_at >= ? ORDER BY id DESC LIMIT 1",
     )
-    .all(roomId)
-    .map((m) => ({ position: m.position, by: { id: m.by_id, name: m.by_name, avatarUrl: null } }));
+    .get(roomId, by, Date.now() - 10_000);
+  if (!last) return null;
+  db.prepare("DELETE FROM marks WHERE id = ?").run(last.id);
+  return last.position;
+}
+
+/** What this person marked in the room, oldest first. */
+export function roomMarks(db: Database, roomId: string, by: string): RoomMark[] {
+  return db.query<RoomMark, [string, string]>("SELECT position FROM marks WHERE room_id = ? AND by_id = ? ORDER BY id").all(roomId, by);
 }
 
 export function createDemoBackend(
   db: Database,
   opts: {
     now?: () => number;
-    viewerCount?: (roomId: string) => number;
     currentSearch?: () => string;
-    still?: (film: DemoFilm, at: number) => Promise<Blob | null>;
+    summary?: (room: RoomSummary) => RoomSummary;
+    notify?: (roomId: string, msg: Extract<RoomServerMsg, { type: "subtitle" | "subtitleRemoved" | "ended" }>) => void;
+    still?: (film: DemoFilm) => Promise<Blob | null>;
   } = {},
 ): DemoHandler {
   const nowFn = opts.now ?? (() => Date.now());
-  const viewerCount = opts.viewerCount ?? (() => 2);
   const currentSearch = opts.currentSearch ?? (() => (typeof location !== "undefined" ? location.search : ""));
 
   return async (req: Request): Promise<Response> => {
@@ -130,7 +164,7 @@ export function createDemoBackend(
       return json({
         ok: true,
         rooms: true,
-        gpu: true,
+        gpu: false,
         songs: true,
         library: { count: DEMO_FILMS.length },
       });
@@ -160,18 +194,10 @@ export function createDemoBackend(
       const list: RoomSummary[] = rows
         .map((r) => {
           const film = FILM_BY_ID.get(r.movie_id);
-          if (!film) return null;
-          return {
-            id: r.id,
-            movieId: r.movie_id,
-            title: film.info.title,
-            viewers: viewerCount(r.id),
-            inviteUrl: `${origin}/w/${r.id}`,
-            started: r.started_at,
-          };
+          return film ? toSummary(r, film, origin) : null;
         })
         .filter((x): x is RoomSummary => x !== null);
-      return json(list);
+      return json(opts.summary ? list.map(opts.summary) : list);
     }
 
     if (path === "/api/rooms" && method === "POST") {
@@ -180,36 +206,18 @@ export function createDemoBackend(
       const film = FILM_BY_ID.get(body.movieId);
       if (!film) return error(404, "movie not found");
       const existing = db.query<RoomRow, [string]>("SELECT id, movie_id, started_at FROM rooms WHERE movie_id = ?").get(film.info.id);
-      if (existing) {
-        return json({
-          id: existing.id,
-          movieId: existing.movie_id,
-          title: film.info.title,
-          viewers: viewerCount(existing.id),
-          inviteUrl: `${origin}/w/${existing.id}`,
-          started: existing.started_at,
-        } satisfies RoomSummary);
-      }
+      if (existing) return json(toSummary(existing, film, origin));
       const id = makeRoomId();
       const started = nowFn();
       db.prepare("INSERT INTO rooms (id, movie_id, started_at) VALUES (?, ?, ?)").run(id, film.info.id, started);
-      return json(
-        {
-          id,
-          movieId: film.info.id,
-          title: film.info.title,
-          viewers: viewerCount(id),
-          inviteUrl: `${origin}/w/${id}`,
-          started,
-        } satisfies RoomSummary,
-        201,
-      );
+      return json(toSummary({ id, movie_id: film.info.id, started_at: started }, film, origin), 201);
     }
 
     const roomDelete = /^\/api\/rooms\/([^/]+)$/.exec(path);
     if (roomDelete && method === "DELETE") {
       const id = decodeURIComponent(roomDelete[1]);
       const res = db.prepare("DELETE FROM rooms WHERE id = ?").run(id);
+      if (res.changes) opts.notify?.(id, { type: "ended" });
       return res.changes > 0 ? json({ ok: true }) : error(404, "room not found");
     }
 
@@ -232,12 +240,14 @@ export function createDemoBackend(
       if (!film) return error(404, "movie not found");
       const info: RoomInfo = {
         id: row.id,
+        film: row.movie_id,
+        findSubtitles: true,
         title: film.info.title,
         year: film.info.year,
         duration: film.info.duration,
         video: film.info.video,
         audio: film.info.audio,
-        subtitles: film.info.subtitles,
+        subtitles: [...film.info.subtitles, ...downloads(db, film).map((d) => d.track)],
         direct: true,
         qualities: [],
         you: viewerFromQuery(currentSearch()),
@@ -248,30 +258,86 @@ export function createDemoBackend(
       return json(info);
     }
 
+    const movieStillMatch = /^\/api\/movies\/([^/]+)\/still$/.exec(path);
+    if (movieStillMatch && method === "GET") {
+      const film = FILM_BY_ID.get(decodeURIComponent(movieStillMatch[1]));
+      const picture = film ? await opts.still?.(film).catch(() => null) : null;
+      return picture ? new Response(picture, { headers: { "content-type": "image/jpeg" } }) : error(404, "No picture");
+    }
+
     const roomStillMatch = /^\/w\/([^/]+)\/still$/.exec(path);
     if (roomStillMatch && method === "GET") {
       const id = decodeURIComponent(roomStillMatch[1]);
       const film = FILM_BY_ID.get(getRoomRow(db, id)?.movie_id ?? "");
-      const at = id === DEFAULT_ROOM_ID ? DEFAULT_ROOM_POSITION : 2;
-      const picture = film ? await opts.still?.(film, at).catch(() => null) : null;
+      const picture = film ? await opts.still?.(film).catch(() => null) : null;
       return picture ? new Response(picture, { headers: { "content-type": "image/jpeg" } }) : error(404, "No picture");
     }
 
-    const roomSubsMatch = /^\/w\/([^/]+)\/media\/subs\/([^/]+)$/.exec(path);
-    if (roomSubsMatch && method === "GET") {
-      const id = decodeURIComponent(roomSubsMatch[1]);
+    const media = /^\/w\/([^/]+)\/(subtitles|media\/subs|media\/session)(?:\/([^/]+))?$/.exec(path);
+    if (media) {
+      const [, id, route, key] = media;
       const row = getRoomRow(db, id);
-      if (!row) return error(404, "room not found");
-      const film = FILM_BY_ID.get(row.movie_id);
-      if (!film) return error(404, "movie not found");
-      const vtt = film.subtitlesVtt[decodeURIComponent(roomSubsMatch[2])];
-      if (!vtt) return error(404, "subtitle not found");
-      return new Response(vtt, { headers: { "content-type": "text/vtt; charset=utf-8" } });
-    }
+      const film = row && FILM_BY_ID.get(row.movie_id);
+      if (!film) return error(404, "room not found");
+      const movie = film.info.id;
 
-    const roomSessionMatch = /^\/w\/([^/]+)\/media\/session$/.exec(path);
-    if (roomSessionMatch && method === "POST") {
-      return error(409, "Static demo plays the bundled H.264 reels directly without server transcoding");
+      if (route === "subtitles") {
+        if (!key && method === "GET") {
+          const lang = url.searchParams.get("lang");
+          return json(
+            editions(film)
+              .map((e) => e.result)
+              .filter((f) => f.lang === lang),
+          );
+        }
+        if (!key && method === "POST") {
+          const body = (await req.json().catch(() => null)) as { fileId?: unknown } | null;
+          const file = editions(film).find((e) => e.result.fileId === body?.fileId);
+          if (!file) return error(400, "Choose a file offered for this film");
+          const change = db
+            .prepare(
+              "INSERT INTO downloads(movie_id, file_id, ready) VALUES (?, ?, ?) ON CONFLICT(file_id) DO UPDATE SET removed = 0 WHERE removed = 1",
+            )
+            .run(movie, file.result.fileId, nowFn() + MATCH_MS);
+          if (change.changes) opts.notify?.(id, { type: "subtitle", track: file.track, by: viewerFromQuery(currentSearch()) });
+          return json(file.track);
+        }
+        if (key && method === "DELETE") {
+          const file = downloads(db, film).find((d) => d.track.key === key);
+          if (!file) return error(404, "subtitle not found");
+          db.prepare("UPDATE downloads SET removed = 1 WHERE file_id = ?").run(file.result.fileId);
+          opts.notify?.(id, { type: "subtitleRemoved", key });
+          return json({ ok: true });
+        }
+      }
+
+      if (route === "media/subs" && method === "GET" && key) {
+        const headers = new Headers({ "content-type": "text/vtt; charset=utf-8" });
+        if (Object.hasOwn(film.subtitlesVtt, key)) return new Response(film.subtitlesVtt[key], { headers });
+        const file = downloads(db, film, true).find((d) => d.track.key === key);
+        if (!file) return error(404, "subtitle not found");
+        const timed = file.ready <= nowFn();
+        if (timed) headers.set("x-subtitles-timed", String(file.correction));
+        else headers.set("x-demo-match-at", String(file.ready));
+        return new Response(timed ? shiftVtt(file.source, file.correction) : file.source, { headers });
+      }
+
+      if (route === "media/session") {
+        if (method === "POST") {
+          const body = (await req.json().catch(() => null)) as { audio?: unknown } | null;
+          if (body?.audio !== 2) return error(409, "This browser needs H.264 playback for the demo");
+        } else if (method !== "GET" || key !== movie) return error(404, "session not found");
+        return json({
+          id: movie,
+          url: `/media/${movie}.m3u8`,
+          mode: "remux",
+          start: 0,
+          remuxed: film.info.duration,
+          offset: 0,
+          done: true,
+          error: null,
+        } satisfies SessionInfo);
+      }
     }
 
     return error(404, "not found");

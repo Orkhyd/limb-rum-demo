@@ -39,12 +39,15 @@ export function applyTheme(root: HTMLElement, theme: Theme) {
   root.ownerDocument?.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLORS[theme]);
 }
 
-/** Wires the top bar's switch: pressed is Rose. `onChange` runs after the page changed theme (the timeline redraws). */
+/** Wires the top bar's button, which names the theme it leads to. `onChange` runs after the page changed theme (the timeline redraws). */
 export function initThemeToggle(button: HTMLButtonElement, root: HTMLElement, storage: Storage, onChange: () => void) {
   const show = (theme: Theme) => {
     applyTheme(root, theme);
-    button.setAttribute("aria-pressed", String(theme === "rose"));
-    button.title = theme === "rose" ? "Switch to the dark theme (Nuit)" : "Switch to the light theme (Rose)";
+    const name = theme === "rose" ? "Dark theme" : "Light theme";
+    button.setAttribute("aria-label", name);
+    button.title = `${name} (${theme === "rose" ? "Nuit" : "Rose"})`;
+    const word = button.querySelector(".word");
+    if (word) word.textContent = name;
   };
   show(readTheme(storage));
   button.addEventListener("click", () => {

@@ -37,6 +37,7 @@ export async function copyText(text: string) {
     await navigator.clipboard.writeText(text);
   } catch {
     // http:// on the LAN is not a secure context: fall back to the legacy path.
+    const had = document.activeElement as HTMLElement | null;
     const ta = document.createElement("textarea");
     ta.value = text;
     ta.style.position = "fixed";
@@ -45,6 +46,7 @@ export async function copyText(text: string) {
     ta.select();
     const ok = document.execCommand("copy");
     ta.remove();
+    had?.focus?.();
     if (!ok) {
       prompt("Copy the link:", text);
       return;
@@ -81,6 +83,9 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
 
 /** The answer was the proxy's, not limb-rum's (see HttpError). */
 export const isTransient = (e: unknown) => e instanceof HttpError && e.transient;
+
+/** No answer at all: the connection is gone (fetch itself failed). Says nothing about what was asked for. */
+export const isOffline = (e: unknown) => !(e instanceof HttpError);
 
 export const postJson = <T>(url: string, body: unknown) =>
   api<T>(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

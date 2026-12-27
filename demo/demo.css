@@ -1,53 +1,369 @@
-[data-demo-banner] {
-  position: relative;
-  z-index: 90;
+/* The kit installs its own reset at boot. Keep its controls in the same type and ink as the cinema. */
+body [data-demo-banner] {
+  --dk-surface: #0d0d0c;
+  --dk-ink: var(--on-film);
+  --dk-muted: var(--on-film-dim);
+  --dk-mono: var(--mono);
+  font-family: var(--sans);
+  gap: 10px;
+}
+body [data-demo-banner] .dk-actions {
   flex-wrap: wrap;
 }
-
-[data-demo-banner].demo-room-banner {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  background: rgba(17, 24, 39, 0.88) !important;
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+body [data-demo-banner] .second-viewer {
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 48%, transparent);
 }
-
-/* The room starts under the notice, whatever height it wraps to; in full screen the notice goes. */
+body [data-demo-banner] .second-viewer::before {
+  content: "";
+  width: 11px;
+  height: 8px;
+  margin-right: 3px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  box-shadow:
+    3px 3px var(--dk-surface),
+    4px 4px currentColor;
+  transform: translateY(-2px);
+}
+body [data-demo-banner].demo-room-banner[data-dk-collapsed="false"] {
+  position: fixed;
+  inset: 0 0 auto;
+}
+body [data-demo-banner].demo-room-banner[data-dk-collapsed="true"] {
+  inset: 6px 6px auto auto;
+}
+body:fullscreen [data-demo-banner],
+:fullscreen body [data-demo-banner] {
+  display: none;
+}
 .stage,
 .band.top {
-  top: var(--demo-h, 34px);
+  top: var(--demo-h, 0px);
 }
-
-:fullscreen [data-demo-banner].demo-room-banner {
-  display: none !important;
+body:has([data-dk-collapsed="true"]) .band.top {
+  padding-right: 100px;
 }
-
-@media (max-width: 760px) and (orientation: portrait) {
-  body:has(.demo-room-banner) {
-    padding-top: var(--demo-h, 34px);
+.signals,
+.diag {
+  margin-top: var(--demo-h, 0px);
+}
+body.is-ended .ended {
+  padding-top: var(--demo-h, 0px);
+}
+@media (max-width: 1330px) {
+  body [data-demo-banner] .dk-detail {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    overflow: hidden;
   }
-
-  .stage,
-  .band.top {
-    top: 0;
+}
+@media (max-width: 920px) {
+  body [data-demo-banner] .dk-tagline {
+    display: none;
+  }
+  body [data-demo-banner] .dk-brand {
+    padding-left: 8px;
+  }
+  body [data-demo-banner] .dk-main {
+    gap: 8px;
+  }
+  body [data-demo-banner] :is(button, a) {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 740px) {
+  body [data-demo-banner] {
+    flex-wrap: wrap;
+    gap: 3px;
+    padding: 3px 10px;
+  }
+  body [data-demo-banner] .dk-main {
+    flex: 1 1 100%;
+  }
+  body [data-demo-banner] .dk-status {
+    margin-left: auto;
+    margin-right: 5px;
+  }
+  body [data-demo-banner] .dk-actions {
+    width: 100%;
+    gap: 2px;
+    justify-content: space-between;
+  }
+  body [data-demo-banner] [data-dk-source] {
+    position: absolute;
+    top: 3px;
+    right: 84px;
+  }
+  body [data-demo-banner] :is(a, button) {
+    padding-inline: 5px;
+  }
+  body [data-demo-banner] [data-dk-toggle] {
+    width: 24px;
+  }
+}
+@media (max-width: 365px) {
+  body [data-demo-banner] {
+    font-size: 11px;
+    padding-inline: 5px;
+  }
+  body [data-demo-banner] :is(button, a) {
+    padding-inline: 3px;
+  }
+  body [data-demo-banner] .second-viewer::before {
+    display: none;
+  }
+  body [data-demo-banner] .dk-name {
+    font-size: 11px;
   }
 }
 
-.demo-banner-btn {
+/* The film at the door. Let the lit half of each still show through on the right. */
+body .stage .still {
+  object-fit: cover;
+  object-position: 68% 50%;
+}
+body.lobby .stage .frame {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}
+body.lobby .stage .frame i {
+  --arm: clamp(20px, 2.8cqw, 44px);
+}
+.stage .join {
+  justify-items: start;
+  text-align: left;
+  padding-inline: 12% 42%;
+  gap: clamp(8px, 1.6cqh, 18px);
+  background: linear-gradient(90deg, rgb(0 0 0 / 87%), rgb(0 0 0 / 62%) 40%, transparent 76%);
+}
+.join::before {
+  content: attr(data-reel);
+  font: 600 12px var(--mono);
+  white-space: pre;
+  color: var(--brand);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.join h1 {
+  font-size: clamp(40px, 5.6cqw, 100px);
+  font-weight: 640;
+  letter-spacing: -0.055em;
+  line-height: 0.99;
+  max-width: 11ch;
+}
+.join .facts,
+.join .status {
+  font: 500 14px var(--mono);
+  margin-top: 0;
+}
+.join .who {
+  margin-top: 1cqh;
+}
+.join .primary {
   display: inline-flex;
   align-items: center;
-  background: rgba(255, 188, 0, 0.14);
-  color: #ffbc00;
-  border: 1px solid rgba(255, 188, 0, 0.45);
-  border-radius: 4px;
-  padding: 2px 10px;
-  font: 12px / 1.4 system-ui, sans-serif;
-  text-decoration: none;
-  cursor: pointer;
+  gap: 12px;
+  padding-inline: 34px 40px;
+  margin: 0;
+}
+.join .primary::before {
+  content: "";
+  border-block: 7px solid transparent;
+  border-left: 11px solid currentColor;
+}
+.join .primary:hover {
+  filter: brightness(1.1);
+}
+.join .hint {
+  max-width: 36ch;
+}
+.demo-match {
+  position: relative;
+  margin: 8px 8px 2px;
+  font: 500 12px var(--mono);
+  color: var(--on-film);
+  padding-bottom: 6px;
+}
+.demo-match:empty,
+.demo-match:has(+ [hidden]) {
+  display: none;
+}
+.demo-match::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  width: var(--progress, 100%);
+  background: var(--accent);
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  body:has(.demo-room-banner) {
+    padding-top: var(--demo-h, 0px);
+  }
+  .signals {
+    margin-top: 0;
+  }
+  body.lobby .stage {
+    min-height: 385px;
+  }
+  body.lobby .stage .still {
+    object-position: 82% 50%;
+  }
+  .stage .join {
+    align-content: end;
+    padding: 20px 11% 13cqh;
+    gap: 9px;
+    background: linear-gradient(0deg, #000 2%, rgb(0 0 0 / 78%) 43%, transparent 88%);
+  }
+  .join h1 {
+    font-size: clamp(34px, 10.6vw, 60px);
+  }
+}
+@media (max-height: 630px) and (orientation: landscape) {
+  .stage .join {
+    gap: 6px;
+    padding-block: 36px;
+  }
+  .join h1 {
+    font-size: clamp(24px, 7.8cqh, 42px);
+    max-width: none;
+  }
+  .join .who {
+    margin-top: 0;
+    font-size: 15px;
+  }
+  .join .hint {
+    display: none;
+  }
+  .menu {
+    max-height: calc(100dvh - var(--bar-h) - var(--demo-h, 0px) - 16px);
+  }
+}
+@media (max-height: 430px) and (orientation: landscape) {
+  .join::before,
+  .join .facts {
+    display: none;
+  }
+  .stage .join {
+    padding-right: 28%;
+  }
+  .signals {
+    top: 44px;
+  }
 }
 
-.demo-banner-btn:hover {
-  background: rgba(255, 188, 0, 0.24);
+/* Host programme. A pick here goes through the same selection as the search box. */
+.shell {
+  gap: 24px;
+  padding-top: 10px;
+}
+.start::before {
+  content: "";
+  position: absolute;
+  inset: 14px;
+  background: var(--panel) url("/media/nocturne-station-9-poster.jpg") center 48% / cover;
+}
+.start::after {
+  opacity: 1;
+  background: linear-gradient(90deg, rgb(0 0 0 / 87%) 0%, rgb(0 0 0 / 63%) 48%, transparent);
+}
+.start > :is(h1, .picked, .lead) {
+  color: var(--on-film);
+}
+.start .lead {
+  max-width: 42ch;
+}
+.start .picker {
+  max-width: 590px;
+}
+.reels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  padding: 0 14px;
+}
+.reels button {
+  display: grid;
+  align-content: start;
+  padding: 0;
+  background: none;
+  border: none;
+  text-align: left;
+  gap: 5px;
+  min-width: 0;
+}
+.reels img {
+  width: 100%;
+  aspect-ratio: 2.35;
+  object-fit: cover;
+  margin-bottom: 4px;
+}
+.reels button:hover img,
+.reels button[aria-pressed="true"] img {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.reels strong {
+  font: 600 16px / 1.16 var(--sans);
+  letter-spacing: -0.02em;
+}
+.reels button[aria-pressed="true"] strong {
+  color: var(--accent);
+}
+.reels span {
+  font: 12px var(--mono);
+  color: var(--dim);
+}
+.shell .rooms-section {
+  margin: 8px 14px;
+}
+@media (max-width: 620px) {
+  .shell {
+    gap: 16px;
+  }
+  .reels {
+    gap: 10px;
+    padding-inline: 4px;
+  }
+  .reels img {
+    aspect-ratio: 1.2;
+    object-position: 73% center;
+  }
+  .reels strong {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .reels span {
+    font-size: 10px;
+  }
+  .shell .rooms-section {
+    margin-inline: 4px;
+  }
+  .start::before {
+    inset: 8px;
+  }
+  .start::after {
+    inset: 8px;
+    background: var(--scrim);
+  }
+}
+
+@media (max-width: 760px) and (max-height: 645px) and (orientation: portrait) {
+  .stage .join {
+    gap: 6px;
+    padding-bottom: 12cqh;
+  }
+  .join .hint {
+    display: none;
+  }
+  body.lobby .stage {
+    min-height: 330px;
+  }
+  body.lobby .line {
+    margin-top: 12px;
+  }
 }

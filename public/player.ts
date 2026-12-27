@@ -3,7 +3,7 @@
 // every message (hooks) and decides what to do when the preview has to change mode.
 import Hls from "hls.js";
 import type { MovieInfo, QualityId, SessionInfo } from "../src/types.ts";
-import { api, isTransient, postJson } from "./ui.ts";
+import { api, isOffline, isTransient, postJson, sleep } from "./ui.ts";
 
 export type PlayerMode = "direct" | SessionInfo["mode"];
 export type Playable = Pick<MovieInfo, "duration" | "direct" | "video" | "audio">;
@@ -19,12 +19,16 @@ export type PlayerHooks = {
   onStreamFailed?: () => void;
   /** Asking for a stream got the proxy's bodyless 502/503/504: the player asks again shortly (the page words it). */
   onBusyRetry?: () => void;
+  /** The server gave no stream, and said why (onNotice): nothing is loaded, the page decides when to ask again. */
+  onNoStream?: () => void;
 };
 export type PlayerOptions = {
   /** How long a stream started mid-film may take to send its first picture before it counts as failed (tests shorten it). */
   startTimeoutMs?: number;
   /** Waits before asking again for a stream after a transient answer (`STREAM_RETRY_MS`; tests shorten them). */
   retryDelaysMs?: readonly number[];
+  /** Between two tries while the connection is gone (`OFFLINE_RETRY_MS`; tests shorten it). */
+  offlineRetryMs?: number;
 };
 
 /**
@@ -33,6 +37,12 @@ export type PlayerOptions = {
  * retried: the page has its plan for them.
  */
 export const STREAM_RETRY_MS: readonly number[] = [500, 1000, 2000, 4000];
+
+/** Between two tries while the connection is gone: as many as it takes, the film must come back with the connection. */
+export const OFFLINE_RETRY_MS = 2000;
+/** MediaError codes: the network gave out; the source did not open (a format it cannot play, or no answer). */
+const MEDIA_ERR_NETWORK = 2;
+const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
 
 export function codecString(v: Pick<MovieInfo["video"], "codec" | "bitDepth" | "height">): string | null {
   switch (v.codec) {
@@ -60,7 +70,7 @@ export type LoadOpts = { audio: number | null; compat: boolean; startAt: number;
 /** The ladder's height caps (src/ladder.ts, whose values are server code and do not ship to the browser). */
 export const QUALITY_HEIGHT: Record<QualityId, number> = { "1080p": 1080, "720p": 720 };
 
-/** Player time minus movie time. A transcode session starts mid-film, so its timeline begins at `start`, not 0. */
+/** Player time minus movie time. A stream may start mid-film: its timeline begins at `start`, not 0. */
 export function sessionOffset(s: Pick<SessionInfo, "offset" | "start"> | null): number {
   return s ? (s.offset ?? 0) - s.start : 0;
 }
@@ -203,22 +213,29 @@ export function createPlayer(video: HTMLVideoElement, hooks: PlayerHooks = {}, o
   /**
    * Asks the server for the stream `opts` describes, without touching the one playing. A lower quality can be refused
    * (both iGPU slots busy): the page asks first and keeps the current stream on a refusal. Throws the server's sentence.
+   * While the connection is gone it keeps asking, for as long as the answer is still `wanted`.
    */
-  async function requestSession(m: Pick<Playable, "video">, urls: Pick<PlayerUrls, "session">, opts: LoadOpts) {
+  async function requestSession(m: Pick<Playable, "video">, urls: Pick<PlayerUrls, "session">, opts: LoadOpts, wanted = () => true) {
     const body = {
       audio: opts.audio,
       compat: wantsCompat(m, opts),
       audioCodecs,
-      ...(opts.quality ? { quality: opts.quality, position: opts.startAt } : {}),
+      position: opts.startAt,
+      ...(opts.quality ? { quality: opts.quality } : {}),
     };
     const delays = options.retryDelaysMs ?? STREAM_RETRY_MS;
     requesting++;
     try {
-      for (let attempt = 0; ; attempt++) {
+      for (let attempt = 0; ; ) {
         try {
           return await postJson<SessionInfo>(urls.session, body);
         } catch (e) {
-          const wait = delays[attempt];
+          if (isOffline(e) && wanted()) {
+            await sleep(options.offlineRetryMs ?? OFFLINE_RETRY_MS);
+            if (wanted()) continue;
+            throw e;
+          }
+          const wait = delays[attempt++];
           if (!isTransient(e) || wait === undefined) throw e;
           hooks.onBusyRetry?.();
           hooks.onLog?.(`stream request: ${(e as Error).message}, retrying`);
@@ -246,10 +263,13 @@ export function createPlayer(video: HTMLVideoElement, hooks: PlayerHooks = {}, o
     } else {
       let s: SessionInfo;
       try {
-        s = opts.session ?? (await requestSession(m, urls, opts));
+        s = opts.session ?? (await requestSession(m, urls, opts, () => mine === token && loaded !== null));
       } catch (e) {
         const why = isTransient(e) ? "the server is busy, try again in a moment" : (e as Error).message;
-        if (mine === token) note(`Cannot start playback: ${why}`, true);
+        if (mine === token && loaded) {
+          note(`Cannot start playback: ${why}`, true);
+          hooks.onNoStream?.();
+        }
         return false;
       }
       if (mine !== token) return false;
@@ -290,6 +310,9 @@ export function createPlayer(video: HTMLVideoElement, hooks: PlayerHooks = {}, o
         if (!session?.error) failed();
         return false;
       }
+      // How far it is written by now, rather than at the next second: the page follows the room as soon as it is enough.
+      if (session) await poll();
+      if (mine !== token) return false;
     }
     return true;
   }
@@ -330,8 +353,16 @@ export function createPlayer(video: HTMLVideoElement, hooks: PlayerHooks = {}, o
       hooks.onFallback?.("codec-refused");
       return;
     }
-    if (data.type === Hls.ErrorTypes.NETWORK_ERROR && hlsNetRetries++ < 20) {
-      setTimeout(() => hls?.startLoad(), 1500);
+    if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+      // As long as it takes: whoever lost their connection for a minute comes back to the film. The poll finds out
+      // whether the server dropped the stream meanwhile (a 404 starts it again).
+      const mine = hls;
+      const wait = hlsNetRetries++ < 20 ? 1500 : 5000;
+      setTimeout(() => {
+        if (hls !== mine) return;
+        mine.startLoad();
+        void poll();
+      }, wait);
     } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
       hls.recoverMediaError();
     } else {
@@ -340,8 +371,37 @@ export function createPlayer(video: HTMLVideoElement, hooks: PlayerHooks = {}, o
   }
 
   video.addEventListener("error", () => {
-    if (mode === "direct" && loaded && !loaded.opts.compat) hooks.onFallback?.("direct-failed");
+    if (mode !== "direct" || !loaded) return;
+    // A lost connection is not a film this browser cannot play: converting it would not bring it back. "Not supported"
+    // is also what a file that never answered gets, so reopen() asks which of the two it is.
+    const code = video.error?.code;
+    if (code === MEDIA_ERR_NETWORK || code === MEDIA_ERR_SRC_NOT_SUPPORTED) void reopen(code === MEDIA_ERR_NETWORK);
+    else if (!loaded.opts.compat) hooks.onFallback?.("direct-failed");
   });
+
+  /** The same file again, from the same moment, once the server answers for it. `lost`: the connection gave out; else
+   *  a file that answers at once is one this browser cannot play. */
+  async function reopen(lost: boolean) {
+    const mine = token;
+    const again = loaded;
+    if (!again) return;
+    const at = pos();
+    for (let waited = lost; ; waited = true) {
+      const there = await fetch(again.urls.raw, { headers: { range: "bytes=0-0" } }).then(
+        (r) => r.ok,
+        () => false,
+      );
+      if (mine !== token || loaded !== again) return;
+      if (there && !waited) {
+        if (!again.opts.compat) hooks.onFallback?.("direct-failed");
+        return;
+      }
+      if (there) break;
+      await sleep(options.offlineRetryMs ?? OFFLINE_RETRY_MS);
+      if (mine !== token || loaded !== again) return;
+    }
+    if ((await load(again.m, again.urls, { ...again.opts, startAt: at })) && at > 0) rawSeek(at);
+  }
 
   video.addEventListener("seeked", () => {
     if (pendingSeek != null) {
@@ -372,10 +432,11 @@ export function createPlayer(video: HTMLVideoElement, hooks: PlayerHooks = {}, o
         failed();
       }
     } catch (e) {
-      // The proxy answering for a busy box: the session is still there, the next poll asks again. And while another
-      // stream is being asked for, the server stops the one this viewer leaves (a skip): restarting it here would
-      // send the viewer back to where they left.
-      if (isTransient(e) || requesting > 0) return;
+      // The proxy answering for a busy box, or nobody at all (the connection is gone): the session may well still be
+      // there, the next poll asks again. Restarting it here emptied the player for good on an 8 s network drop: the
+      // request for the new one failed too (2026-12-23). And while another stream is being asked for, the server stops
+      // the one this viewer leaves (a skip): restarting it here would send the viewer back to where they left.
+      if (isTransient(e) || isOffline(e) || requesting > 0) return;
       // Session expired on the server (idle): restart it where we are.
       if (loaded && session?.id === id) {
         const keep = pos(); // load() tears down first, which drops the queued seek

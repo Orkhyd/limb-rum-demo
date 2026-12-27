@@ -1,25 +1,54 @@
 import { startHost } from "../public/host.ts";
-import { createDemoBackend, DEFAULT_ROOM_ID, prepareDemoDb } from "./backend.ts";
-import { startDemo } from "./kit/index.ts";
+import { DEMO_FILMS } from "./catalog.ts";
+import { clearClocks, summary } from "./clock.ts";
+import { boot, link } from "./runtime.ts";
+import { poster } from "./stills.ts";
 
-const STORAGE_KEY = "limb-rum-demo:db:v2";
+await boot({ summary });
+const watch = link("Watch room", "/");
+document.querySelector("[data-demo-reset]")?.addEventListener("click", () => clearClocks(), true);
+const lead = document.querySelector(".lead");
+if (lead) lead.textContent = "Choose a short reel. Invite links work in other tabs of this browser.";
 
-await startDemo({
-  storageKey: STORAGE_KEY,
-  wasmUrl: "/sql-wasm.wasm",
-  prepare: prepareDemoDb,
-  createHandler: (db) => createDemoBackend(db),
-});
-
-const banner = document.querySelector<HTMLElement>("[data-demo-banner]");
-if (banner) {
-  const roomLink = document.createElement("a");
-  roomLink.href = `/w/${DEFAULT_ROOM_ID}`;
-  roomLink.className = "demo-banner-btn";
-  roomLink.textContent = "Watch room";
-  const resetBtn = banner.querySelector("[data-demo-reset]");
-  if (resetBtn) banner.insertBefore(roomLink, resetBtn);
-  else banner.append(roomLink);
+const strip = document.createElement("div");
+strip.className = "reels";
+strip.setAttribute("role", "group");
+strip.setAttribute("aria-label", "Pick a film");
+const q = document.querySelector<HTMLInputElement>("#q");
+for (const film of DEMO_FILMS) {
+  const button = document.createElement("button");
+  button.type = "button";
+  const art = new Image();
+  art.alt = "";
+  art.src = poster(film);
+  const title = document.createElement("strong");
+  title.textContent = film.info.title;
+  const meta = document.createElement("span");
+  meta.textContent = `${film.info.year}  ·  00:${film.info.duration}`;
+  button.append(art, title, meta);
+  button.onclick = () => {
+    host.pick({ ...film.info, ext: film.ext });
+    refresh();
+  };
+  strip.append(button);
 }
+document.querySelector("#start")?.after(strip);
 
-startHost();
+function refresh() {
+  const cards = document.querySelectorAll<HTMLLIElement>(".room-card");
+  const join = cards[0]?.querySelector<HTMLAnchorElement>("a.ghost");
+  watch.hidden = !join;
+  if (join) watch.href = join.href;
+  for (const card of cards) {
+    const link = card.querySelector<HTMLAnchorElement>("a.ghost");
+    if (link) link.title = "Open this room in another tab";
+  }
+  for (const [i, button] of [...strip.children].entries()) {
+    const film = DEMO_FILMS[i].info;
+    button.setAttribute("aria-pressed", String(q?.value === `${film.title} (${film.year})`));
+  }
+}
+const host = startHost();
+q?.addEventListener("input", refresh);
+new MutationObserver(refresh).observe(document.querySelector(".shell") ?? document.body, { childList: true, subtree: true });
+refresh();

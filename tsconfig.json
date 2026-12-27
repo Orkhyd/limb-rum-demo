@@ -12,5 +12,5 @@
     "verbatimModuleSyntax": true,
     "noUncheckedIndexedAccess": false
   },
-  "include": ["src", "public", "test", "scripts"]
+  "include": ["src", "public", "test", "scripts", "demo"]
 }

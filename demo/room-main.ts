@@ -1,103 +1,77 @@
 import { startRoom } from "../public/room.ts";
-import { createDemoBackend, DEFAULT_ROOM_ID, getRoomRow, prepareDemoDb } from "./backend.ts";
+import type { RoomServerMsg } from "../src/types.ts";
+import { DEFAULT_ROOM_ID, getRoomRow, viewerFromQuery } from "./backend.ts";
 import { FILM_BY_ID } from "./catalog.ts";
-import { createDbStore, installFetchBridge, startDemo } from "./kit/index.ts";
-import { demoStill } from "./stills.ts";
+import { clearClocks } from "./clock.ts";
+import { boot, link } from "./runtime.ts";
+import { MATCH_MS } from "./subtitles.ts";
 import { installRoomWebSocketBridge } from "./ws-bridge.ts";
 
-const STORAGE_KEY = "limb-rum-demo:db:v2";
+const roomId = /^\/w\/([a-z0-9]+)\/?$/.exec(location.pathname)?.[1] ?? DEFAULT_ROOM_ID;
+history.replaceState(null, "", `/w/${roomId}${location.search}${location.hash}`);
 
-function ensureRoomPath(): string {
-  const parts = location.pathname.split("/").filter(Boolean);
-  if (parts[0] === "w" && parts[1]) {
-    return decodeURIComponent(parts[1]);
-  }
-  const target = `/w/${DEFAULT_ROOM_ID}${location.search}${location.hash}`;
-  history.replaceState(null, "", target);
-  return DEFAULT_ROOM_ID;
+let deliver: ((msg: RoomServerMsg) => void) | undefined;
+const match = document.createElement("p");
+match.className = "demo-match";
+match.setAttribute("role", "status");
+document.getElementById("subsTiming")?.before(match);
+let progress = 0;
+function subtitle(key: string, headers: Headers) {
+  clearInterval(progress);
+  match.textContent = "";
+  match.style.removeProperty("--progress");
+  const ready = Number(headers.get("x-demo-match-at"));
+  const offset = Number(headers.get("x-subtitles-timed"));
+  if (offset) match.textContent = `Voice match · ${offset > 0 ? "+" : "−"}${Math.abs(offset).toFixed(3)} s`;
+  if (!ready) return;
+  const tick = () => {
+    const left = ready - Date.now();
+    const stage = left > MATCH_MS / 2 ? "Finding voices…" : "Aligning dialogue…";
+    if (match.textContent !== stage) match.textContent = stage;
+    match.style.setProperty("--progress", `${Math.min(100, 100 - (100 * left) / MATCH_MS)}%`);
+    if (left <= 0) {
+      clearInterval(progress);
+      deliver?.({ type: "subtitleTimed", key });
+    }
+  };
+  progress = window.setInterval(tick, 150);
+  tick();
 }
-
-function installVideoSrcRewrite(resolveMovieMedia: (roomId: string) => string | null): void {
-  const video = document.getElementById("video");
-  if (!(video instanceof HTMLVideoElement)) return;
-  const proto = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "src");
-  if (!proto?.set || !proto.get) return;
-  const nativeSet = proto.set;
-  const nativeGet = proto.get;
-  Object.defineProperty(video, "src", {
-    configurable: true,
-    get() {
-      return nativeGet.call(this);
-    },
-    set(value: string) {
-      const m = /^\/w\/([^/]+)\/media\/raw$/.exec(value);
-      if (m) {
-        const media = resolveMovieMedia(decodeURIComponent(m[1]));
-        if (media) {
-          nativeSet.call(this, media);
-          return;
-        }
-      }
-      nativeSet.call(this, value);
-    },
-  });
-}
-
-function enhanceBanner(roomId: string): void {
-  const banner = document.querySelector<HTMLElement>("[data-demo-banner]");
-  if (!banner) return;
+const { db, access } = await boot({ roomId, notice: (msg) => deliver?.(msg), subtitle });
+const film = FILM_BY_ID.get(getRoomRow(db, roomId)?.movie_id ?? "");
+const banner = document.querySelector<HTMLElement>("[data-demo-banner]");
+link("Host lobby", "/host.html");
+if (banner) {
   banner.classList.add("demo-room-banner");
-
-  const hostLink = document.createElement("a");
-  hostLink.href = "/host.html";
-  hostLink.className = "demo-banner-btn";
-  hostLink.textContent = "Host lobby";
-
-  const secondBtn = document.createElement("button");
-  secondBtn.type = "button";
-  secondBtn.className = "demo-banner-btn";
-  secondBtn.textContent = "Open 2nd viewer";
-  secondBtn.title = "Opens another browser tab synced live with this room via BroadcastChannel";
-  secondBtn.addEventListener("click", () => {
-    const tab = window.open(`/w/${encodeURIComponent(roomId)}?as=Guest`, "_blank");
-    if (tab) tab.opener = null;
-  });
-
-  const resetBtn = banner.querySelector("[data-demo-reset]");
-  if (resetBtn) {
-    banner.insertBefore(hostLink, resetBtn);
-    banner.insertBefore(secondBtn, resetBtn);
-  } else {
-    banner.append(hostLink, secondBtn);
-  }
-
-  const fit = () => document.documentElement.style.setProperty("--demo-h", `${banner.offsetHeight}px`);
+  const fit = () =>
+    document.documentElement.style.setProperty(
+      "--demo-h",
+      document.fullscreenElement || banner.dataset.dkCollapsed === "true" ? "0px" : `${banner.offsetHeight}px`,
+    );
   fit();
+  document.addEventListener("fullscreenchange", fit);
   new ResizeObserver(fit).observe(banner);
+  banner.querySelector("[data-demo-reset]")?.addEventListener("click", () => clearClocks(), true);
+  // The ended page makes all siblings inert. Keep the demo exit and reset available.
+  new MutationObserver(() => {
+    if (document.body.classList.contains("is-ended")) {
+      banner.inert = false;
+      banner.querySelector(".second-viewer")?.remove();
+    }
+  }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 }
 
-const roomId = ensureRoomPath();
-
-const runtime = await startDemo({
-  storageKey: STORAGE_KEY,
-  wasmUrl: "/sql-wasm.wasm",
-  prepare: prepareDemoDb,
-  createHandler: (db) => createDemoBackend(db),
-});
-
-const roomApiHandler = createDemoBackend(runtime.db, { still: demoStill });
-installFetchBridge(roomApiHandler, { prefix: "/w/" });
-
-const store = createDbStore(STORAGE_KEY);
-installRoomWebSocketBridge(runtime.db, () => {
-  store.save(runtime.db.serialize());
-});
-
-installVideoSrcRewrite((id) => {
-  const row = getRoomRow(runtime.db, id);
-  return row ? (FILM_BY_ID.get(row.movie_id)?.mediaPath ?? null) : null;
-});
-
-enhanceBanner(roomId);
-
-void startRoom();
+if (film) {
+  deliver = installRoomWebSocketBridge(roomId, film, access);
+  const guest = viewerFromQuery(location.search).id === "demo-guest" ? "Alex" : "Guest";
+  const second = link("Open 2nd viewer", `/w/${roomId}?as=${guest}`, true);
+  second.className = "second-viewer";
+  second.title = `Join in a second tab as ${guest}. Playback is shared, marks are private.`;
+  const find = document.querySelector("#subsFind .menu-hint:last-child");
+  if (find) find.textContent = "OpenSubtitles demo · EN, FR, ES, DE, IT, JA · Simulated voice matching";
+  const title = document.querySelector("#join");
+  if (title) title.setAttribute("data-reel", `Reel 0${[...FILM_BY_ID.keys()].indexOf(film.info.id) + 1}   /   24 fps`);
+}
+await startRoom({ rawUrl: film?.mediaPath });
+const facts = document.getElementById("facts");
+if (film && facts) facts.textContent = `${film.info.year}   ·   ${film.info.duration} seconds`;

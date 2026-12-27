@@ -10,6 +10,7 @@ const LANGUAGES = new Intl.DisplayNames(["en"], { type: "language" });
 
 /** "eng" → "English". What the file has when it is no language code, "Unnamed" when it has nothing. */
 export function languageName(code: string | null) {
+  if (code === "zxx") return "No dialogue";
   if (!code || code === "und") return "Unnamed";
   try {
     return LANGUAGES.of(code) ?? code;
@@ -33,6 +34,40 @@ export function namesLanguage(title: string, code: string | null) {
     return false;
   }
 }
+
+/** One language, however the file spells it: "fre", "fra" and "fr" are the same. */
+export function sameLanguage(a: string | null, b: string | null) {
+  if (!a || !b) return false;
+  const modern = (c: string) => {
+    try {
+      return new Intl.Locale(MODERN_CODES[c] ?? c).language;
+    } catch {
+      return c;
+    }
+  };
+  return modern(a) === modern(b);
+}
+
+/** The languages OpenSubtitles files subtitles under, by its own codes. */
+export const SEARCH_LANGUAGES =
+  "ar bg ca cs da de el en es et fa fi fr he hi hr hu id it ja ko lt lv nl no pl pt-br pt-pt ro ru sk sl sr sv th tr uk vi zh-cn zh-tw".split(
+    " ",
+  );
+
+/** The language a search starts on: the first of these (a track's tag, a browser's language) it knows, else English. */
+export function searchLanguage(wanted: readonly (string | null | undefined)[]): string {
+  for (const w of wanted) {
+    if (!w) continue;
+    const exact = SEARCH_LANGUAGES.find((c) => c === w.toLowerCase());
+    const hit = exact ?? SEARCH_LANGUAGES.find((c) => sameLanguage(c, w));
+    if (hit) return hit;
+  }
+  return "en";
+}
+
+/** The film's subtitles in the language this viewer last read, whole ones first; undefined when it has none. */
+export const subtitleIn = (subs: readonly SubtitleTrack[], lang: string | null) =>
+  subs.find((s) => sameLanguage(s.lang, lang) && !s.forced) ?? subs.find((s) => sameLanguage(s.lang, lang));
 
 /** "fr · SRT · forced · file · …fr.hi.srt", already HTML-escaped. */
 export function subtitleLabel(s: SubtitleTrack) {

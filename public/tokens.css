@@ -62,7 +62,11 @@
   --scrim: rgba(0, 0, 0, 0.72);
   /* Text and the accent laid over the film (the editor's viewer is black in both themes). */
   --on-film: #efebe3;
-  --on-film-dim: #a8a49a;
+  /* 4.5:1 on --scrim even over a white frame: brighter than --dim, which has a panel behind it. */
+  --on-film-dim: #cbc7bc;
+  /* The film's line: not loaded, and ready to play. 3:1 against the shade it lies on. */
+  --rail: #6e6b62;
+  --rail-ready: #aeaa9f;
   --accent-on-film: #ffbc00;
   --film-panel: rgba(13, 13, 12, 0.88);
   /* The people in a room, one colour each: their face, their pins on the film's line. Yours is the accent. */

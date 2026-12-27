@@ -32,9 +32,15 @@ export type DiagSnapshot = {
   now: number;
 };
 
+/**
+ * A range starting this little after the playhead counts as under it, as browsers play it. A stream opens at 0 and its
+ * first frame is often dated a frame or two later (0.021 s for a lower quality, 0.083 s for a copied film).
+ */
+const START_GAP_S = 0.1;
+
 /** Seconds of media buffered ahead of `t` without a gap (0 when `t` is in no range). */
 export function bufferAhead(ranges: [number, number][], t: number) {
-  const r = ranges.find(([a, b]) => t >= a && t <= b);
+  const r = ranges.find(([a, b]) => t >= a - START_GAP_S && t <= b);
   return r ? r[1] - t : 0;
 }
 

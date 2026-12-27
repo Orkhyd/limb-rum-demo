@@ -62,17 +62,21 @@ button:disabled {
   padding: 0 14px;
   min-height: 42px;
   min-width: 44px;
+  flex-shrink: 0; /* the words beside a button wrap, its own never spill out */
   white-space: nowrap;
 }
 .ghost:hover:not(:disabled) {
   border-color: var(--text);
 }
-.ghost[aria-pressed="true"] {
-  border-color: var(--accent);
-  color: var(--accent);
-}
 .ghost.small {
   min-height: 36px;
+}
+a.ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  text-decoration: none;
 }
 .ghost.danger {
   color: var(--err);
@@ -82,6 +86,7 @@ button:disabled {
   border-color: var(--err);
 }
 button:focus-visible,
+summary:focus-visible,
 a:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -96,6 +101,15 @@ a:focus-visible {
   font-size: 17px;
   font-weight: 600;
   white-space: nowrap;
+}
+.primary.small {
+  padding: 0 18px;
+  min-height: 42px;
+  font-size: 15px;
+}
+.primary.danger {
+  background: var(--err);
+  color: var(--bg);
 }
 .primary:hover:not(:disabled) {
   filter: brightness(1.08);
@@ -122,6 +136,7 @@ a:focus-visible {
   font-size: 20px;
   letter-spacing: 0;
   line-height: 1;
+  white-space: nowrap;
 }
 .brand .dash {
   color: var(--brand);
@@ -129,6 +144,23 @@ a:focus-visible {
 .lib-count {
   margin-right: 6px;
   color: var(--dim);
+}
+
+.theme {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.theme svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.theme svg path {
+  fill: currentColor;
+  stroke: none;
 }
 
 /* main host shell */
@@ -158,8 +190,38 @@ a:focus-visible {
   gap: 14px;
   padding: 48px 52px 44px;
 }
+/* The picked film, as at its room's door: under the same shade in both themes, so the words over it are the film's. */
+.still {
+  position: absolute;
+  inset: 14px;
+  width: calc(100% - 28px);
+  height: calc(100% - 28px);
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.35s ease-out;
+}
+.has-still .still {
+  opacity: 1;
+}
+.start::after {
+  content: "";
+  position: absolute;
+  inset: 14px;
+  /* Full shade under the words, less where there are none. */
+  background: linear-gradient(to right, var(--scrim) 62%, color-mix(in srgb, var(--scrim) 40%, transparent));
+  opacity: 0;
+  transition: opacity 0.35s ease-out;
+}
+.has-still::after {
+  opacity: 1;
+}
+.start > :not(.still, .frame) {
+  position: relative;
+  z-index: 1;
+}
 .frame i {
   position: absolute;
+  z-index: 1;
   width: 34px;
   height: 34px;
   border: 0 solid var(--accent);
@@ -198,7 +260,7 @@ h3 {
 }
 .lead {
   margin: 0;
-  max-width: 80ch;
+  max-width: 62ch;
   color: var(--dim);
   font-size: 16px;
   text-wrap: pretty;
@@ -220,9 +282,25 @@ h3 {
   padding: 0 16px;
   font-size: 17px;
 }
+/* The browser's own cross is blue on a light page. */
+.search input::-webkit-search-cancel-button {
+  filter: grayscale(1);
+}
 .picked {
   margin: 0;
   font-weight: 500;
+}
+.picked:empty {
+  display: none;
+}
+.start > .picker {
+  z-index: 2;
+}
+.has-still > :is(h1, .picked) {
+  color: var(--on-film);
+}
+.has-still > .lead {
+  color: var(--on-film-dim);
 }
 
 .results {
@@ -269,6 +347,10 @@ h3 {
   font-size: 13px;
   white-space: nowrap;
 }
+/* On the lit row --dim falls to 4.4:1 in Rose. */
+.results > div:is(.active, :hover) :is(.y, .m) {
+  color: var(--text);
+}
 .results .none {
   justify-content: space-between;
   color: var(--dim);
@@ -292,15 +374,14 @@ h3 {
 }
 .room-card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-  gap: 16px 28px;
-  padding: 22px 0 26px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 22px 0 14px;
 }
 .room-card + .room-card {
   border-top: 1px solid var(--line);
 }
 .room-head {
-  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -317,9 +398,14 @@ h3 {
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
+.room-who {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .room-sub {
   margin: 0;
   color: var(--dim);
+  font-variant-numeric: tabular-nums;
 }
 .room-row {
   display: flex;
@@ -343,6 +429,48 @@ h3 {
 }
 .invite input {
   font-family: var(--mono);
+}
+
+.test summary {
+  width: fit-content;
+  padding: 11px 0;
+  color: var(--dim);
+  cursor: pointer;
+}
+.test summary:hover {
+  color: var(--text);
+}
+.test .room-row {
+  padding: 2px 0 12px;
+}
+
+/* the one question the page asks */
+.ask {
+  width: min(440px, calc(100vw - 32px));
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 12px 40px var(--shadow);
+}
+.ask::backdrop {
+  background: var(--scrim);
+}
+.ask h2 {
+  font-size: 20px;
+  line-height: 1.25;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.ask p {
+  margin: 10px 0 22px;
+  color: var(--dim);
+}
+.ask-do {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
 }
 
 .empty-rooms {
@@ -378,9 +506,16 @@ h3 {
   border: 1px solid var(--err);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .still,
+  .start::after {
+    transition: none;
+  }
+}
+
 @media (max-width: 860px) {
-  .room-card {
-    grid-template-columns: minmax(0, 1fr);
+  .start::after {
+    background: var(--scrim);
   }
 }
 
@@ -391,8 +526,20 @@ h3 {
   }
   .ghost,
   .ghost.small,
+  .primary.small,
   input {
     min-height: 44px;
+  }
+  .theme .word {
+    display: none;
+  }
+  /* At the foot they covered the field being typed in. */
+  .toasts {
+    top: max(76px, calc(env(safe-area-inset-top) + 76px));
+    bottom: auto;
+    left: 16px;
+    right: 16px;
+    max-width: none;
   }
   .topbar {
     padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
@@ -412,21 +559,33 @@ h3 {
   .start {
     padding: 28px 22px 26px;
   }
+  /* Up to the corners' inner edge: 14 px in, the words touched the picture's sides. */
+  .still,
+  .start::after {
+    inset: 7px;
+  }
+  .still {
+    width: calc(100% - 14px);
+    height: calc(100% - 14px);
+  }
   .picker {
     flex-direction: column;
   }
-  /* The name gets the whole width, its two buttons share the next line. */
-  .test {
+  /* The field gets the whole width, its two buttons share the next line. */
+  .room-row {
     flex-wrap: wrap;
   }
-  .test .field {
+  .room-row .field {
     flex-basis: 100%;
   }
-  .test .ghost {
+  .room-row > :is(.ghost, .primary) {
+    flex: 1 0 auto;
+  }
+  .ask-do > * {
     flex: 1;
   }
 }
-@media (max-width: 380px) {
+@media (max-width: 440px) {
   .topbar .lib-count {
     display: none;
   }

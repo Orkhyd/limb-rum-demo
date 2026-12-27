@@ -1,6 +1,6 @@
 // The watch room page's words: captions, the join card's lines, time and the diagnostics sync line. Pure; tested in
 // test/room-text.test.ts. Every string here reaches the DOM through textContent, never innerHTML.
-import type { AudioTrack, RoomPerson, RoomStateMsg, RoomViewer, SubtitleTrack } from "../src/types.ts";
+import type { AudioTrack, FoundSubtitle, RoomPerson, RoomStateMsg, RoomViewer, SubtitleTrack } from "../src/types.ts";
 import { SONG_BUSY, SONG_MISS, SONG_UNAVAILABLE, songText } from "./song-text.ts";
 import { meantToPlay } from "./sync.ts";
 import { channelLabel, languageName, namesLanguage } from "./tracks.ts";
@@ -20,12 +20,36 @@ export function shortName(name: string, max = 24): string {
   return chars.length <= max ? name : `${chars.slice(0, max - 1).join("")}…`;
 }
 
-/** What someone else just did to the room; null for your own actions (they already happened on your screen) and for
- *  changes nobody made. A hold names who the room waits for, so a pause is never unexplained. */
+/** "Léa", "Léa and Tom", "Léa, Tom and Max". */
+export const allNames = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+/**
+ * Who the held room waits for, from the live list of viewers: the state message only names who held it when the hold
+ * began, and a hold passes from one viewer to another without a new one. `waitingFor` (names) speaks until the list
+ * has arrived. To the one it waits for it says so, never "Waiting for Léa" to Léa, and speaks of their connection only
+ * once it drags on (`late`): a few seconds are what any film takes. `mine`: this viewer is one of them.
+ */
+export function holdLine(viewers: RoomViewer[], waitingFor: string[], self: RoomPerson, late = false): { text: string; mine: boolean } {
+  const inside = viewers.filter((v) => v.status !== "lobby");
+  const stalled = inside.filter((v) => v.status === "stalled");
+  // Nobody can watch yet: the room waits for everyone in it.
+  const holders = stalled.length ? stalled : inside.filter((v) => v.status !== "ready");
+  const known = holders.length > 0;
+  const mine = known ? holders.some((v) => v.id === self.id) : waitingFor.includes(self.name);
+  const others = (known ? holders.filter((v) => v.id !== self.id).map((v) => v.name) : waitingFor.filter((n) => n !== self.name)).map((n) =>
+    shortName(n),
+  );
+  if (!mine) return { text: others.length ? `Waiting for ${allNames(others)}` : "Waiting for a viewer", mine };
+  if (others.length) return { text: `Waiting for you${others.length > 1 ? ", " : " and "}${allNames(others)}`, mine };
+  return { text: late && inside.length > 1 ? "Everyone is waiting for your connection" : "Loading the film…", mine };
+}
+
+/** What the caption line rests on while the room is paused by someone else: look back from Discord, the reason is there. */
+export const pausedLine = (by: RoomPerson) => `Paused by ${shortName(by.name)}`;
+
+/** What someone else just did to the room; null for your own actions (they already happened on your screen), for
+ *  changes nobody made and for a hold (holdLine). */
 export function caption(m: RoomStateMsg, selfId: string, audioLabel?: (index: number) => string | null): string | null {
-  if (m.action === "hold") {
-    return m.waitingFor.length ? `Waiting for ${m.waitingFor.map((n) => shortName(n)).join(", ")}` : "Waiting for a viewer";
-  }
   if (!m.by || m.by.id === selfId) return null;
   const who = shortName(m.by.name);
   switch (m.action) {
@@ -44,17 +68,22 @@ export function caption(m: RoomStateMsg, selfId: string, audioLabel?: (index: nu
   }
 }
 
-/** What a mark says: the marker sees their own as plain feedback (a mark changes nothing on screen), the others see who. */
-export function markedCaption(m: { by: RoomPerson; position: number }, selfId: string): string {
-  const at = fmtClock(m.position);
-  return m.by.id === selfId ? `Marked ${at}` : `${shortName(m.by.name)} marked ${at}`;
+/** What a mark says to the one who pressed (a mark changes nothing on screen, and nobody else is told). */
+export const markedCaption = (position: number) => `Marked ${fmtClock(position)}`;
+
+/** What the door says of the film under its title: "1986 · 1 h 30 min". */
+export function filmFacts(year: number | null, duration: number): string {
+  const mins = Math.round(duration / 60);
+  const h = Math.floor(mins / 60);
+  const length = [h ? `${h} h` : "", mins % 60 ? `${mins % 60} min` : ""].filter(Boolean).join(" ");
+  return [year, length].filter(Boolean).join(" · ");
 }
 
 /** The join card's line about the film: where the room is, or that it has not started. A held room is playing as
  *  far as the newcomer is concerned: it moves on as soon as the one it waits for catches up. */
 export function joinStatus(m: RoomStateMsg | null, position: number): string {
   if (meantToPlay(m)) return `Playing · ${fmtClock(position)}`;
-  if (!m || position < 1) return "Starts at 00:00";
+  if (!m || position < 1) return "Not started yet";
   return `Paused · ${fmtClock(position)}`;
 }
 
@@ -72,9 +101,9 @@ export function catchingUp(viewers: RoomViewer[], selfId: string): string | null
 }
 
 /** "Léa", "Léa and Tom", "Léa, Tom and 3 others". */
-function nameList(viewers: RoomViewer[]): string {
-  const names = viewers.map((v) => shortName(v.name));
-  if (names.length <= 3) return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+export function nameList(people: readonly RoomPerson[]): string {
+  const names = people.map((p) => shortName(p.name));
+  if (names.length <= 3) return allNames(names);
   return `${names[0]}, ${names[1]} and ${names.length - 2} others`;
 }
 
@@ -87,13 +116,24 @@ export function hereLine(viewers: RoomViewer[], selfId: string): string {
   return "Nobody else is here yet";
 }
 
+/** People who were watching and are no longer in the room. */
+export function leftLine(names: string[]): string | null {
+  return names.length ? `${allNames(names.map((n) => shortName(n)))} left` : null;
+}
+
+/** People who just started watching, and those the room had said left. */
+export function arrivedLine(joined: string[], back: string[]): string | null {
+  const say = (names: string[], verb: string) => (names.length ? `${allNames(names.map((n) => shortName(n)))} ${verb}` : "");
+  return [say(joined, "joined"), say(back, back.length === 1 ? "is back" : "are back")].filter(Boolean).join(", ") || null;
+}
+
 /** The Join button: there is somebody to join, or you are the first. */
 export const joinLabel = (viewers: RoomViewer[], selfId: string) =>
   others(viewers, selfId).some((v) => v.status !== "lobby") ? "Join them" : "Join";
 
 /** The status ring's meaning, for screen readers and the avatar's tooltip. */
 export const statusLabel = (s: RoomViewer["status"]) =>
-  s === "ready" ? "watching" : s === "stalled" ? "buffering" : s === "lobby" ? "on the join card" : "catching up";
+  s === "ready" ? "watching" : s === "stalled" ? "loading" : s === "lobby" ? "not in yet" : "catching up";
 
 /** The room's line in the Shift+D readout. `drift` = local − expected, in seconds; null before joining. */
 export function syncLine(drift: number | null, rate: number): string {
@@ -109,11 +149,44 @@ export function audioChoice(a: AudioTrack): string {
   return [languageName(a.lang), `${a.codec.toUpperCase()} ${channelLabel(a.channels)}`, ownTitle(a)].filter(Boolean).join(" · ");
 }
 
-/** The menu's subtitle choice: "French · forced · Signs". */
-export function subtitleChoice(s: SubtitleTrack): string {
-  const from = s.kind === "sidecar" ? "separate file" : ownTitle(s);
-  return [languageName(s.lang), s.forced ? "forced" : "", from].filter(Boolean).join(" · ");
+/** The menu's subtitle choices: "French", "French · forced · Signs"; two that would read the same are numbered. */
+export function subtitleChoices(subs: readonly SubtitleTrack[]): string[] {
+  const labels = subs.map((s) =>
+    [languageName(s.lang), s.forced ? "forced" : "", s.kind === "sidecar" ? null : ownTitle(s)].filter(Boolean).join(" · "),
+  );
+  const seen = new Map<string, number>();
+  return labels.map((label) => {
+    const n = (seen.get(label) ?? 0) + 1;
+    seen.set(label, n);
+    return n === 1 ? label : `${label} ${n}`;
+  });
 }
+
+/** What helps to choose between two results: "Made for this file · 12,345 downloads · for the deaf". */
+export function foundFacts(f: FoundSubtitle): string {
+  return [
+    f.matches ? "Made for this file" : f.sameRelease ? "Same release" : "",
+    f.machine ? "machine translation" : "",
+    f.forced ? "foreign lines only" : "",
+    f.deaf ? "for the deaf" : "",
+    `${f.downloads.toLocaleString("en")} download${f.downloads === 1 ? "" : "s"}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** What the others read when someone adds subtitles. */
+export const addedCaption = (by: RoomPerson, lang: string | null) => `${shortName(by.name)} added ${languageName(lang)} subtitles`;
+
+/** How far this viewer moved the subtitles: "0.5 s later", "2 s earlier". `timed`: they were matched to the film's voices. */
+export const timingText = (delay: number, timed = false) =>
+  delay === 0 ? (timed ? "In time with the voices" : "As in the file") : `${Math.abs(delay)} s ${delay > 0 ? "later" : "earlier"}`;
+
+/** The menu's quality choice, with what it asks of the connection: "Original · 12 Mb/s". */
+export const qualityChoice = (label: string, mbps: number | null | undefined) => (mbps ? `${label} · ${mbps} Mb/s` : label);
+
+/** A pin's words: who, when, and the line said there. */
+export const pinLine = (position: number, said: string | null) => `${fmtClock(position)}${said ? ` · “${shortName(said, 60)}”` : ""}`;
 
 export { SONG_BUSY, SONG_MISS, SONG_UNAVAILABLE } from "./song-text.ts";
 

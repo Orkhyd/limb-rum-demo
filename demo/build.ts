@@ -46,15 +46,16 @@ if (!existsSync(wasm)) {
 cpSync(wasm, join(OUT, "sql-wasm.wasm"));
 
 function stripPwaLinks(html: string): string {
-  return html
-    .replace(/<link[^>]*href="\/(?:api|w)\/[^"]*"[^>]*>\s*/g, "")
-    .replace(/<meta name="robots"[^>]*>\s*/g, "");
+  return html.replace(/<link[^>]*href="\/(?:api|w)\/[^"]*"[^>]*>\s*/g, "").replace(/<meta name="robots"[^>]*>\s*/g, "");
 }
 
 function buildRoomHtml(): string {
   let html = stripPwaLinks(readFileSync(join(ROOT, "public/room.html"), "utf8"));
   const replacements: [string, string][] = [
-    ['<link rel="stylesheet" href="./room.css" />', '<link rel="stylesheet" href="/room.css" />\n    <link rel="stylesheet" href="/demo.css" />'],
+    [
+      '<link rel="stylesheet" href="./room.css" />',
+      '<link rel="stylesheet" href="/room.css" />\n    <link rel="stylesheet" href="/demo.css" />',
+    ],
     ['<script type="module" src="./room-main.ts"></script>', '<script type="module" src="/room-demo.js"></script>'],
   ];
   for (const [from, to] of replacements) {
@@ -67,7 +68,10 @@ function buildRoomHtml(): string {
 function buildHostHtml(): string {
   let html = stripPwaLinks(readFileSync(join(ROOT, "public/index.html"), "utf8"));
   const replacements: [string, string][] = [
-    ['<link rel="stylesheet" href="./host.css" />', '<link rel="stylesheet" href="/host.css" />\n    <link rel="stylesheet" href="/demo.css" />'],
+    [
+      '<link rel="stylesheet" href="./host.css" />',
+      '<link rel="stylesheet" href="/host.css" />\n    <link rel="stylesheet" href="/demo.css" />',
+    ],
     // The demo's database is WebAssembly, which the real page's policy has no reason to allow.
     ["script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'"],
     ['<script type="module" src="./host-main.ts"></script>', '<script type="module" src="/host-demo.js"></script>'],

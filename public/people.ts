@@ -1,11 +1,10 @@
-// The people in the room: a face and one colour each, the same on the top band, on the film's line and in the list of
-// marks. Everything a guest typed (names) reaches the DOM as text.
+// The people in the room: a face and one colour each, the same on every screen. Everything a guest typed (names) reaches the DOM as text.
 import type { RoomPerson } from "../src/types.ts";
 
 /** How many `--who-*` colours tokens.css has. */
 export const WHO_COLOURS = 6;
 
-/** A person's colour number, 1 to WHO_COLOURS: from their id, so everybody sees the same one, moved on while it is taken. */
+/** A colour number for someone the room gave none (the static demo's server): from their id, moved on while it is taken. */
 export function pickColour(id: string, taken: ReadonlySet<number>): number {
   let hash = 0;
   for (const c of id) hash = (hash * 31 + (c.codePointAt(0) ?? 0)) >>> 0;
@@ -24,10 +23,10 @@ const initialOf = (name: string) =>
 export function createPeople(selfId: () => string) {
   const colours = new Map<string, number>();
 
-  /** Yours is the accent: your own pins stand out from the others'. */
-  function colour(id: string): string {
+  /** The room's colour for them, the same on every screen; yours is the accent. */
+  function colour({ id, colour: given }: Pick<RoomPerson, "id" | "colour">): string {
     if (id === selfId()) return "var(--accent)";
-    let n = colours.get(id);
+    let n = given && given <= WHO_COLOURS ? given : colours.get(id);
     if (n === undefined) {
       n = pickColour(id, new Set(colours.values()));
       colours.set(id, n);
@@ -39,7 +38,7 @@ export function createPeople(selfId: () => string) {
   function face(p: RoomPerson): HTMLElement {
     const el = document.createElement("span");
     el.className = "face";
-    el.style.setProperty("--who", colour(p.id));
+    el.style.setProperty("--who", colour(p));
     if (p.avatarUrl && /^https:\/\//.test(p.avatarUrl)) {
       const img = document.createElement("img");
       img.src = p.avatarUrl;
@@ -56,5 +55,5 @@ export function createPeople(selfId: () => string) {
     return el;
   }
 
-  return { colour, face };
+  return { face };
 }
